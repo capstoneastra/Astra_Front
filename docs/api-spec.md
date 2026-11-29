@@ -495,6 +495,7 @@ availability를 보내면 서버가 availabilityUpdatedAt/By를 기록하고 알
 | GET | `/chat/sessions` | 🏢 | 내 상담 목록 | 5 |
 | GET | `/chat/sessions/{id}/messages` | 🏢 | 메시지 목록 | 5 |
 | POST | `/chat/sessions/{id}/messages` | 🏢 | 메시지 전송 → AI 응답 (`Accept: text/event-stream` 시 SSE 스트리밍) | 5 |
+| DELETE | `/chat/sessions/{id}` | 🏢 | 상담 삭제 (세션 + 메시지 전부, 되돌릴 수 없음) → 200 data=null. 이 상담으로 만든 시험조건은 남음 (2026-11-29 추가) | 5 |
 | POST | `/chat/sessions/{id}/requirement` | 🏢 | 대화 내용으로 시험조건(requirement) 생성/갱신 | 6 |
 | POST | `/requirements` | 🏢 | 시험조건 직접 생성 (폼 입력) | 6 |
 | GET | `/requirements/{id}` | 🏢 | 시험조건 조회 (조건 항목 + 상태) | 6 |
@@ -520,6 +521,13 @@ availability를 보내면 서버가 availabilityUpdatedAt/By를 기록하고 알
 // suggestedEquipmentIds: 상담 AI 가 소개할 수 있게 넘긴 그 시험유형의 DB 장비(최대 5대, 내 조직 제외, 예약 가능 먼저).
 //   적합 여부 판단은 하지 않음(매칭이 판단). 화면에서 장비 카드로 보여 주면 좋음
 
+// DELETE /chat/sessions/{id} → 200
+{ "success": true, "data": null }
+// → 409 (AI 응답 생성 중)
+{ "success": false, "error": { "code": "VERSION_CONFLICT", "message": "이 상담의 응답을 생성 중입니다. 잠시 후 다시 시도해 주세요.", "details": null } }
+// → 409 (이 상담으로 진행 중인 AI 자동 추진이 있음)
+{ "success": false, "error": { "code": "REQUEST_INVALID_STATUS", "message": "이 상담으로 진행 중인 AI 자동 추진이 있습니다. 먼저 중단해 주세요.", "details": null } }
+
 // POST /requirements/{id}/analyze → 200
 { "requirementId": 7, "testTypeCode": "VIBRATION",
   "conditions": [ /* requirement_conditions */ ],
@@ -530,6 +538,15 @@ availability를 보내면 서버가 availabilityUpdatedAt/By를 기록하고 알
 
 > 설계 원칙(PPT 12p): AI 추출값은 `source=AI_EXTRACTED`, 불확실하면 `UNCONFIRMED`로 저장하고 사용자가 직접 수정 가능해야 함.
 > `missing`은 그 시험유형의 `test_condition_rules` 중 `is_required=true`인데 값이 없는 조건입니다. AI는 정해진 조건 키 목록 안에서만 추출합니다.
+
+> **상담 삭제 (`DELETE /chat/sessions/{id}`, 2026-11-29 추가)**
+> - 본인 상담만 삭제 가능 (다른 사용자 상담은 `403 FORBIDDEN`, 없는 상담은 `404 NOT_FOUND`). 관리자는 모든 상담 삭제 가능
+> - `chat_sessions` 행과 그 `chat_messages` 를 DB 에서 **완전히 지웁니다** (숨김 처리 아님, 복구 불가). 프론트는 삭제 전 확인 창을 띄워 주세요
+> - 이 상담으로 만든 시험조건(`test_requirements`)과 끝난 AI 자동 추진 기록(`ai_pipeline_runs`)은 매칭·의뢰에 쓰이므로 **남기고**, `chatSessionId` 만 `null` 로 바뀝니다. 이미 만든 매칭 결과·의뢰서에는 영향 없음
+> - 삭제할 수 없는 경우 (`409`):
+>   - 이 상담에 AI 응답을 생성 중 (`VERSION_CONFLICT`). 응답이 끝난 뒤 다시 시도. 3분 넘게 응답이 없던 질문은 생성 중으로 보지 않으므로 삭제됨
+>   - 이 상담으로 시작한 AI 자동 추진이 `PENDING`·`RUNNING`·`WAITING_USER` 상태 (`REQUEST_INVALID_STATUS`). `POST /ai/auto-runs/{id}/cancel` 로 먼저 중단한 뒤 삭제
+> - 삭제 성공 후 프론트는 상담 목록(`GET /chat/sessions`)과 대시보드 최근 상담 목록을 다시 불러오세요
 
 structured output의 시험유형 enum은 test_types, 조건 키 enum은 선택 시험의 test_condition_rules에서 동적으로 만듭니다. 프롬프트에 spec_definitions와 condition_aliases를 함께 전달합니다. 예: 무게·중량→VIBRATION의 sample_mass, 가진→test_types.keywords의 VIBRATION. 조건은 항목마다 따로 검사합니다. 모르는 키·단위나 원문에 없는 숫자는 그 항목만 버리고, 근거 문장이 원문과 정확히 일치하지 않으면 UNCONFIRMED 로 낮춥니다(℃·도·%·배 같은 단위 표기와 "2,400" 같은 숫자는 기준 단위로 맞춤). 응답 구조 자체가 깨졌을 때만 `AI_UPSTREAM_ERROR`이고, 잘못된 응답을 성공 결과로 저장하지 않습니다. 허용된 값 중 불확실한 조건은 UNCONFIRMED로 남깁니다. chat_messages.metadata와 match_condition_checks에 추출·조건별 판정 근거를 보관합니다.
 
