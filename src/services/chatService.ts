@@ -29,6 +29,8 @@ export const chatService = {
   create: (title: string, signal?: AbortSignal) =>
     mutate<ChatSession>("POST", "/chat/sessions", { title }, signal),
   list: (signal?: AbortSignal) => getData<Page<ChatSession>>("/chat/sessions", { size: 100 }, signal),
+  /** 상담 삭제 — 세션과 메시지를 서버에서 완전히 지움(복구 불가). 이 상담으로 만든 시험조건은 남음 (명세 §3, 2026-11-29) */
+  remove: (id: ResourceId, signal?: AbortSignal) => mutate<null>("DELETE", `/chat/sessions/${id}`, undefined, signal),
   messages: (id: ResourceId, signal?: AbortSignal) =>
     getData<Page<ChatMessage>>(`/chat/sessions/${id}/messages`, { size: 100 }, signal),
   send: (id: ResourceId, content: string, signal?: AbortSignal) =>

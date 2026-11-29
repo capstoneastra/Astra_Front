@@ -208,15 +208,35 @@
   margin: 0; padding: 0; overflow-x: hidden; overflow-y: auto; list-style: none; overscroll-behavior: contain; scrollbar-width: thin;
 }
 /* 줄이 긴 제목에 밀려 넓어지지 않게(가로 스크롤 방지) — 제목은 .ai-history__title 에서 … 로 줄임 */
-.ai-history__menu li { min-width: 0; }
-.ai-history__menu li button {
-  display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; min-width: 0; padding: 0 10px; border: 0; border-radius: 8px;
+.ai-history__row { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 8px; }
+.ai-history__row:hover, .ai-history__row:focus-within { background: var(--control-hover); }
+.ai-history__row.is-current { background: var(--accent-background); }
+.ai-history__open {
+  display: flex; flex: 1; align-items: center; gap: 10px; height: 100%; min-width: 0; padding: 0 4px 0 10px; border: 0; border-radius: 8px;
   background: transparent; color: var(--text); font-size: var(--fs-sm); text-align: left; cursor: pointer;
 }
-.ai-history__menu li button:hover, .ai-history__menu li button:focus-visible { background: var(--control-hover); }
-.ai-history__menu li button.is-current { background: var(--accent-background); cursor: default; }
+.ai-history__row.is-current .ai-history__open { cursor: default; }
 .ai-history__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-history__menu li small { flex: none; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.ai-history__menu li button.is-current small { color: var(--cyan); font-weight: 650; }
+.ai-history__open small { flex: none; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.ai-history__row.is-current .ai-history__open small { color: var(--cyan); font-weight: 650; }
+/* 줄 오른쪽 휴지통: 마우스를 올리거나 키보드로 그 줄에 오면 보임(터치 화면은 늘 보임), 올리면 붉은색 */
+.ai-history__delete {
+  display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: 4px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity .15s, color .15s, background .15s;
+}
+.ai-history__row:hover .ai-history__delete, .ai-history__row:focus-within .ai-history__delete { opacity: 1; }
+.ai-history__delete:hover, .ai-history__delete:focus-visible { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+@media (hover: none) { .ai-history__delete { opacity: 1; } }
+/* 삭제 확인: 그 줄이 '삭제할까요? [취소] [삭제]'로 바뀜 */
+.ai-history__row.is-confirming { background: color-mix(in srgb, var(--red) 9%, transparent); }
+.ai-history__confirm { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 6px 0 10px; font-size: var(--fs-sm); }
+.ai-history__confirm > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
+.ai-history__confirm small { color: var(--text-muted); font-size: var(--fs-xs); font-weight: 500; }
+.ai-history__confirm button { flex: none; height: 26px; padding: 0 10px; border-radius: 7px; font-size: var(--fs-xs); font-weight: 650; cursor: pointer; }
+.ai-history__no { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary); }
+.ai-history__yes { border: 1px solid color-mix(in srgb, var(--red) 40%, transparent); background: color-mix(in srgb, var(--red) 14%, var(--surface)); color: var(--red); }
+.ai-history__yes:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 22%, var(--surface)); }
+.ai-history__confirm button:disabled { opacity: .6; cursor: default; }
+.ai-history__error { margin: 0 4px 6px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red); font-size: var(--fs-xs); line-height: 1.5; }
 .ai-history__state { margin: 4px 8px 8px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .ai-tip[data-tip]::after { transition: none; } .ai-history__menu { animation: none; } }

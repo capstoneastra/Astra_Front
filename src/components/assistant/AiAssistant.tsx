@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { BotMessageSquare, History, MessageSquareText, SquarePen, X } from "lucide-react";
+import { BotMessageSquare, History, MessageSquareText, SquarePen, Trash2, X } from "lucide-react";
 import Chatbot from "../Chatbot";
 import { useAuth } from "../../auth/context";
 import { useApiQuery } from "../../hooks/useApiQuery";
+import { useAction } from "../../hooks/useAction";
 import { chatService } from "../../services/chatService";
 
 /** 이전 상담 목록의 날짜: 오늘이면 시:분, 올해면 월.일, 그 전이면 연.월.일 (한국 시간) */
@@ -18,32 +19,56 @@ function sessionDate(value?: string | null) {
   return at.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", ...(sameYear ? {} : { year: "2-digit" }), month: "numeric", day: "numeric" });
 }
 
-/** 머리글 [이전 상담] — 누르면 내 상담 목록(GET /chat/sessions)이 펼쳐지고, 고르면 그 대화를 다시 엶 */
-function ChatHistoryMenu({ sessionId, onOpenChat }: { sessionId: number | null; onOpenChat: (id: number) => void }) {
+/**
+ * 머리글 [이전 상담] — 누르면 내 상담 목록(GET /chat/sessions)이 펼쳐지고, 고르면 그 대화를 다시 엶.
+ * 줄 오른쪽 휴지통 → 그 줄이 '삭제할까요? [취소] [삭제]'로 바뀌어 한 번 더 확인한 뒤 DELETE /chat/sessions/{id}.
+ * 서버에서 완전히 지워지고 되돌릴 수 없음(명세 §3). 지금 보고 있던 대화를 지우면 빈 새 상담으로.
+ */
+function ChatHistoryMenu({ sessionId, onOpenChat, onNewChat }: {
+  sessionId: number | null; onOpenChat: (id: number) => void; onNewChat: () => void;
+}) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const remove = useAction();
   const root = useRef<HTMLDivElement>(null);
   const sessions = useApiQuery((signal) => chatService.list(signal), `chat-sessions:${user.id}`, open);
+  const closeMenu = () => { setOpen(false); setConfirming(null); remove.clearFeedback(); };
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const close = (e: MouseEvent) => {
+      if (root.current?.contains(e.target as Node)) return;
+      setOpen(false); setConfirming(null);
+    };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
   const list = sessions.data?.content ?? [];
+  const deleteSession = async (id: number) => {
+    const done = await remove.run(async (signal) => { await chatService.remove(id, signal); return true; });
+    if (!done) return; // 409(응답 생성 중·AI 자동 추진 중) 등은 목록 위에 안내
+    setConfirming(null);
+    if (id === sessionId) onNewChat();
+    // 목록은 쓰기 뒤 자동으로 다시 불러옴(api/cache invalidateData)
+  };
   return (
     <div ref={root} className="ai-history"
       onKeyDown={(e) => {
-        // Esc 는 목록만 닫고, 상담 창까지 닫히지 않게
-        if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); root.current?.querySelector<HTMLElement>(".ai-history__toggle")?.focus(); }
+        if (e.key !== "Escape" || !open) return;
+        // Esc: 삭제 확인 중이면 확인만 취소, 아니면 목록만 닫음 (상담 창까지 닫히지 않게)
+        e.stopPropagation();
+        if (confirming != null) { setConfirming(null); return; }
+        closeMenu();
+        root.current?.querySelector<HTMLElement>(".ai-history__toggle")?.focus();
       }}>
       <button type="button" className="icon-button ai-tip ai-history__toggle" data-tip="이전 상담" aria-label="이전 상담"
-        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? closeMenu() : setOpen(true))}>
         <History size={17} aria-hidden="true" />
       </button>
       {open && (
         <div className="ai-history__menu" role="menu" aria-label="이전 상담">
           <p className="ai-history__head">이전 상담</p>
+          {remove.error && <p className="ai-history__error" role="alert">{remove.error.message || "상담을 삭제하지 못했어요."}</p>}
           {sessions.loading ? (
             <p className="ai-history__state">불러오는 중…</p>
           ) : sessions.error ? (
@@ -52,13 +77,31 @@ function ChatHistoryMenu({ sessionId, onOpenChat }: { sessionId: number | null; 
             <ul>
               {list.map((s) => {
                 const current = s.id === sessionId;
+                const title = s.title || "제목 없는 상담";
                 return (
-                  <li key={s.id}>
-                    <button type="button" role="menuitem" className={current ? "is-current" : undefined} aria-current={current || undefined}
-                      onClick={() => { setOpen(false); if (!current) onOpenChat(s.id); }}>
-                      <span className="ai-history__title" title={s.title || "제목 없는 상담"}>{s.title || "제목 없는 상담"}</span>
-                      <small>{current ? "지금 대화" : sessionDate(s.updatedAt ?? s.createdAt)}</small>
-                    </button>
+                  <li key={s.id} className={`ai-history__row${current ? " is-current" : ""}${confirming === s.id ? " is-confirming" : ""}`}>
+                    {confirming === s.id ? (
+                      <div className="ai-history__confirm" role="group" aria-label={`${title} 삭제 확인`}>
+                        <span>삭제할까요? <small>되돌릴 수 없어요</small></span>
+                        {/* 처음 포커스는 [취소]에 — Enter 를 무심코 눌러 지워지지 않게 */}
+                        <button type="button" className="ai-history__no" disabled={remove.busy} autoFocus onClick={() => setConfirming(null)}>취소</button>
+                        <button type="button" className="ai-history__yes" disabled={remove.busy} onClick={() => void deleteSession(s.id)}>
+                          {remove.busy ? "삭제 중…" : "삭제"}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button type="button" role="menuitem" className="ai-history__open" aria-current={current || undefined}
+                          onClick={() => { closeMenu(); if (!current) onOpenChat(s.id); }}>
+                          <span className="ai-history__title" title={title}>{title}</span>
+                          <small>{current ? "지금 대화" : sessionDate(s.updatedAt ?? s.createdAt)}</small>
+                        </button>
+                        <button type="button" className="ai-history__delete" aria-label={`${title} 삭제`} title="삭제"
+                          disabled={remove.busy} onClick={() => { remove.clearFeedback(); setConfirming(s.id); }}>
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
                   </li>
                 );
               })}
@@ -182,7 +225,7 @@ export default function AiAssistant({
                 <SquarePen size={17} aria-hidden="true" />
               </button>
             )}
-            {started && <ChatHistoryMenu sessionId={sessionId} onOpenChat={onOpenChat} />}
+            {started && <ChatHistoryMenu sessionId={sessionId} onOpenChat={onOpenChat} onNewChat={onNewChat} />}
             <button
               type="button"
               className="icon-button ai-tip"
