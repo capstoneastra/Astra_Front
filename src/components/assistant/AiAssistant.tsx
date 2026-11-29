@@ -60,7 +60,13 @@ function ChatHistoryMenu({ sessionId, onOpenChat, onNewChat }: {
     if (id === sessionId) onNewChat();
   };
   /** 확인 중인 줄을 벗어나면 취소 (삭제 요청 중에는 그대로) */
-  const cancelIfLeaving = (id: number) => { if (confirming === id && !remove.busy) setConfirming(null); };
+  const cancelIfLeaving = (id: number) => {
+    if (confirming !== id || remove.busy) return;
+    setConfirming(null);
+    // 마우스로 누른 뒤 남은 포커스도 풀어, 줄이 눌린 채로 보이지 않게
+    const active = document.activeElement as HTMLElement | null;
+    if (active && root.current?.querySelector(".ai-history__menu")?.contains(active)) active.blur();
+  };
   return (
     <div ref={root} className="ai-history"
       onKeyDown={(e) => {
@@ -104,13 +110,14 @@ function ChatHistoryMenu({ sessionId, onOpenChat, onNewChat }: {
                       <small>{current ? "지금 대화" : sessionDate(s.updatedAt ?? s.createdAt)}</small>
                     </button>
                     {confirming === s.id ? (
-                      // 휴지통 자리에 붉은 [삭제] — 한 번 더 누르면 지움, 줄을 벗어나면 취소
-                      <button type="button" className="ai-history__yes" autoFocus disabled={remove.busy}
+                      // 휴지통 자리에 붉은 [삭제] — 한 번 더 누르면 지움, 줄을 벗어나면 취소.
+                      // key 를 달리해 두 버튼을 다른 요소로 그림(같은 요소를 재사용하면 포커스가 휴지통에 남아 눌린 것처럼 보임)
+                      <button key="confirm" type="button" className="ai-history__yes" autoFocus disabled={remove.busy}
                         aria-label={`${title} 삭제 확인 — 되돌릴 수 없어요`} onClick={() => void deleteSession(s.id)}>
                         {remove.busy ? "삭제 중…" : "삭제"}
                       </button>
                     ) : (
-                      <button type="button" className="ai-history__delete" aria-label={`${title} 삭제`} title="삭제"
+                      <button key="trash" type="button" className="ai-history__delete" aria-label={`${title} 삭제`} title="삭제"
                         disabled={remove.busy} onClick={() => { remove.clearFeedback(); setConfirming(s.id); }}>
                         <Trash2 size={14} aria-hidden="true" />
                       </button>

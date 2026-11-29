@@ -209,7 +209,8 @@
 }
 /* 줄이 긴 제목에 밀려 넓어지지 않게(가로 스크롤 방지) — 제목은 .ai-history__title 에서 … 로 줄임 */
 .ai-history__row { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 8px; }
-.ai-history__row:hover, .ai-history__row:focus-within { background: var(--control-hover); }
+/* 강조는 마우스를 올렸을 때와 키보드 포커스(:focus-visible)일 때만 — 마우스로 누른 뒤 남은 포커스로는 눌린 채 보이지 않게 */
+.ai-history__row:hover, .ai-history__row:has(:focus-visible) { background: var(--control-hover); }
 .ai-history__row.is-current { background: var(--accent-background); }
 .ai-history__open {
   display: flex; flex: 1; align-items: center; gap: 10px; height: 100%; min-width: 0; padding: 0 4px 0 10px; border: 0; border-radius: 8px;
@@ -224,7 +225,7 @@
   display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: 4px; border: 0; border-radius: 7px;
   background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity .15s, color .15s, background .15s;
 }
-.ai-history__row:hover .ai-history__delete, .ai-history__row:focus-within .ai-history__delete { opacity: 1; }
+.ai-history__row:hover .ai-history__delete, .ai-history__row:has(:focus-visible) .ai-history__delete { opacity: 1; }
 .ai-history__delete:hover, .ai-history__delete:focus-visible { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 @media (hover: none) { .ai-history__delete { opacity: 1; } }
 /* 삭제 확인: 휴지통 자리에 붉은 [삭제] 버튼만 — 줄을 벗어나면 다시 휴지통으로 (안내 문구·취소 버튼 없음) */
