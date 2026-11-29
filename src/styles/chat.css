@@ -227,16 +227,17 @@
 .ai-history__row:hover .ai-history__delete, .ai-history__row:focus-within .ai-history__delete { opacity: 1; }
 .ai-history__delete:hover, .ai-history__delete:focus-visible { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 @media (hover: none) { .ai-history__delete { opacity: 1; } }
-/* 삭제 확인: 그 줄이 '삭제할까요? [취소] [삭제]'로 바뀜 */
-.ai-history__row.is-confirming { background: color-mix(in srgb, var(--red) 9%, transparent); }
-.ai-history__confirm { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 6px 0 10px; font-size: var(--fs-sm); }
-.ai-history__confirm > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
-.ai-history__confirm small { color: var(--text-muted); font-size: var(--fs-xs); font-weight: 500; }
-.ai-history__confirm button { flex: none; height: 26px; padding: 0 10px; border-radius: 7px; font-size: var(--fs-xs); font-weight: 650; cursor: pointer; }
-.ai-history__no { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary); }
-.ai-history__yes { border: 1px solid color-mix(in srgb, var(--red) 40%, transparent); background: color-mix(in srgb, var(--red) 14%, var(--surface)); color: var(--red); }
-.ai-history__yes:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 22%, var(--surface)); }
-.ai-history__confirm button:disabled { opacity: .6; cursor: default; }
+/* 삭제 확인: 휴지통 자리에 붉은 [삭제] 버튼만 — 줄을 벗어나면 다시 휴지통으로 (안내 문구·취소 버튼 없음) */
+.ai-history__row.is-confirming { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.ai-history__yes {
+  flex: none; height: 26px; margin-right: 5px; padding: 0 10px; border-radius: 7px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--red) 40%, transparent); background: color-mix(in srgb, var(--red) 14%, var(--surface));
+  color: var(--red); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; animation: ai-delete-in .14s ease-out;
+}
+.ai-history__yes:hover:not(:disabled), .ai-history__yes:focus-visible { background: color-mix(in srgb, var(--red) 22%, var(--surface)); }
+.ai-history__yes:disabled { opacity: .65; cursor: default; }
+@keyframes ai-delete-in { from { opacity: 0; transform: scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .ai-history__yes { animation: none; } }
 .ai-history__error { margin: 0 4px 6px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red); font-size: var(--fs-xs); line-height: 1.5; }
 .ai-history__state { margin: 4px 8px 8px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .ai-tip[data-tip]::after { transition: none; } .ai-history__menu { animation: none; } }

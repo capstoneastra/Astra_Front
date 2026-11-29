@@ -21,7 +21,8 @@ function sessionDate(value?: string | null) {
 
 /**
  * 머리글 [이전 상담] — 누르면 내 상담 목록(GET /chat/sessions)이 펼쳐지고, 고르면 그 대화를 다시 엶.
- * 줄 오른쪽 휴지통 → 그 줄이 '삭제할까요? [취소] [삭제]'로 바뀌어 한 번 더 확인한 뒤 DELETE /chat/sessions/{id}.
+ * 줄 오른쪽 휴지통 → 그 자리에 붉은 [삭제] 버튼이 뜸 → 누르면 DELETE /chat/sessions/{id}.
+ * 마우스가 그 줄을 벗어나거나(키보드는 포커스가 줄 밖으로) Esc 를 누르면 저절로 취소.
  * 서버에서 완전히 지워지고 되돌릴 수 없음(명세 §3). 지금 보고 있던 대화를 지우면 빈 새 상담으로.
  */
 function ChatHistoryMenu({ sessionId, onOpenChat, onNewChat }: {
@@ -30,6 +31,8 @@ function ChatHistoryMenu({ sessionId, onOpenChat, onNewChat }: {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState<number | null>(null);
+  // 서버가 지웠다고 답한 상담 — 목록을 다시 받기 전에도 바로 빼고, 다시 받은 목록에 섞여 와도 보이지 않게
+  const [removed, setRemoved] = useState<number[]>([]);
   const remove = useAction();
   const root = useRef<HTMLDivElement>(null);
   const sessions = useApiQuery((signal) => chatService.list(signal), `chat-sessions:${user.id}`, open);
@@ -43,14 +46,21 @@ function ChatHistoryMenu({ sessionId, onOpenChat, onNewChat }: {
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
-  const list = sessions.data?.content ?? [];
+  const list = (sessions.data?.content ?? []).filter((s) => !removed.includes(s.id));
   const deleteSession = async (id: number) => {
     const done = await remove.run(async (signal) => { await chatService.remove(id, signal); return true; });
-    if (!done) return; // 409(응답 생성 중·AI 자동 추진 중) 등은 목록 위에 안내
+    if (!done) {
+      // 실패(404·409 등)는 목록 위에 안내. 목록은 서버 기준으로 다시 받아, 정말 남아 있는지 그대로 보여 줌
+      setConfirming(null);
+      sessions.reload();
+      return;
+    }
+    setRemoved((ids) => [...ids, id]);
     setConfirming(null);
     if (id === sessionId) onNewChat();
-    // 목록은 쓰기 뒤 자동으로 다시 불러옴(api/cache invalidateData)
   };
+  /** 확인 중인 줄을 벗어나면 취소 (삭제 요청 중에는 그대로) */
+  const cancelIfLeaving = (id: number) => { if (confirming === id && !remove.busy) setConfirming(null); };
   return (
     <div ref={root} className="ai-history"
       onKeyDown={(e) => {
@@ -68,7 +78,13 @@ function ChatHistoryMenu({ sessionId, onOpenChat, onNewChat }: {
       {open && (
         <div className="ai-history__menu" role="menu" aria-label="이전 상담">
           <p className="ai-history__head">이전 상담</p>
-          {remove.error && <p className="ai-history__error" role="alert">{remove.error.message || "상담을 삭제하지 못했어요."}</p>}
+          {remove.error && (
+            <p className="ai-history__error" role="alert">
+              {remove.error.status === 404
+                ? "서버에서 이 상담을 찾지 못해 지우지 못했어요. 서버에 삭제 기능이 아직 반영되지 않았을 수 있어요."
+                : remove.error.message || "상담을 삭제하지 못했어요."}
+            </p>
+          )}
           {sessions.loading ? (
             <p className="ai-history__state">불러오는 중…</p>
           ) : sessions.error ? (
@@ -79,28 +95,25 @@ function ChatHistoryMenu({ sessionId, onOpenChat, onNewChat }: {
                 const current = s.id === sessionId;
                 const title = s.title || "제목 없는 상담";
                 return (
-                  <li key={s.id} className={`ai-history__row${current ? " is-current" : ""}${confirming === s.id ? " is-confirming" : ""}`}>
+                  <li key={s.id} className={`ai-history__row${current ? " is-current" : ""}${confirming === s.id ? " is-confirming" : ""}`}
+                    onMouseLeave={() => cancelIfLeaving(s.id)}
+                    onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) cancelIfLeaving(s.id); }}>
+                    <button type="button" role="menuitem" className="ai-history__open" aria-current={current || undefined}
+                      onClick={() => { closeMenu(); if (!current) onOpenChat(s.id); }}>
+                      <span className="ai-history__title" title={title}>{title}</span>
+                      <small>{current ? "지금 대화" : sessionDate(s.updatedAt ?? s.createdAt)}</small>
+                    </button>
                     {confirming === s.id ? (
-                      <div className="ai-history__confirm" role="group" aria-label={`${title} 삭제 확인`}>
-                        <span>삭제할까요? <small>되돌릴 수 없어요</small></span>
-                        {/* 처음 포커스는 [취소]에 — Enter 를 무심코 눌러 지워지지 않게 */}
-                        <button type="button" className="ai-history__no" disabled={remove.busy} autoFocus onClick={() => setConfirming(null)}>취소</button>
-                        <button type="button" className="ai-history__yes" disabled={remove.busy} onClick={() => void deleteSession(s.id)}>
-                          {remove.busy ? "삭제 중…" : "삭제"}
-                        </button>
-                      </div>
+                      // 휴지통 자리에 붉은 [삭제] — 한 번 더 누르면 지움, 줄을 벗어나면 취소
+                      <button type="button" className="ai-history__yes" autoFocus disabled={remove.busy}
+                        aria-label={`${title} 삭제 확인 — 되돌릴 수 없어요`} onClick={() => void deleteSession(s.id)}>
+                        {remove.busy ? "삭제 중…" : "삭제"}
+                      </button>
                     ) : (
-                      <>
-                        <button type="button" role="menuitem" className="ai-history__open" aria-current={current || undefined}
-                          onClick={() => { closeMenu(); if (!current) onOpenChat(s.id); }}>
-                          <span className="ai-history__title" title={title}>{title}</span>
-                          <small>{current ? "지금 대화" : sessionDate(s.updatedAt ?? s.createdAt)}</small>
-                        </button>
-                        <button type="button" className="ai-history__delete" aria-label={`${title} 삭제`} title="삭제"
-                          disabled={remove.busy} onClick={() => { remove.clearFeedback(); setConfirming(s.id); }}>
-                          <Trash2 size={14} aria-hidden="true" />
-                        </button>
-                      </>
+                      <button type="button" className="ai-history__delete" aria-label={`${title} 삭제`} title="삭제"
+                        disabled={remove.busy} onClick={() => { remove.clearFeedback(); setConfirming(s.id); }}>
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
                     )}
                   </li>
                 );
