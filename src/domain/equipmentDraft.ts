@@ -17,8 +17,15 @@ export interface EquipmentDraft {
   description: string;
   /** 무엇을 찾아냈는지 — 화면에 '이렇게 읽었어요'로 보여줌 */
   found: string[];
-  /** 어디서 열었는지 — file: 사양서 파일을 AI가 읽어 채움, manual: 빈 양식(수동 등록) */
-  source?: "file" | "manual";
+  /**
+   * 어디서 열었는지
+   * - ai: 사양서(PDF·HWPX·DOCX)를 등록 창이 열린 뒤 백엔드 AI(POST /equipment/spec-extractions)가 읽어 채움 → file 필수
+   * - file: 글 파일(txt 등)을 이 파일의 규칙 기반 추출로 채움(AI 아님)
+   * - manual: 빈 양식(수동 등록)
+   */
+  source?: "ai" | "file" | "manual";
+  /** source=ai 일 때 AI가 읽을 사양서 */
+  file?: File;
 }
 
 const TYPE_WORDS: [string, RegExp][] = [

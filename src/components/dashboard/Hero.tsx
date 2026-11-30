@@ -274,27 +274,38 @@ export function RequestHero({ popular, onSearch, onAiRequest }: {
 }
 
 
-/** 장비 등록 칸이 받는 사양서 — 내용을 읽을 수 있는 글 파일만 (PDF·한글·워드는 아직 못 읽음) */
-const SPEC_ACCEPT = ".txt,.csv,.md,.json,.tsv";
-const SPEC_MAX_BYTES = 200_000;
+/**
+ * 장비 등록 칸이 받는 사양서 (한 번에 1개)
+ * - PDF·HWPX·DOCX: 백엔드 AI가 읽음 (POST /equipment/spec-extractions, 10MB 이하)
+ * - txt·csv·md·json·tsv: 글을 브라우저에서 규칙으로 읽어 자동 채움 (AI 아님)
+ * - 구형 HWP·DOC 는 서버가 못 읽어 PDF·HWPX·DOCX 로 저장해 달라고 안내
+ */
+const SPEC_AI = /\.(pdf|hwpx|docx)$/i;
+const SPEC_OLD = /\.(hwp|doc)$/i;
+const SPEC_ACCEPT = ".pdf,.hwpx,.docx,.txt,.csv,.md,.json,.tsv";
+const SPEC_AI_MAX = 10 * 1024 * 1024;
+const SPEC_TEXT_MAX = 200_000;
+export type RegisterInput = { kind: "manual" } | { kind: "ai"; file: File } | { kind: "text"; text: string; name: string };
 
 /**
- * 기관·대학 첫 칸 (v19)
- * - 입력칸 → 사양서 파일 끌어다 놓기 칸. [→] 를 누르면 AI가 파일을 읽어 등록 양식을 채운 채로 엽니다.
- *   (현재 읽기는 domain/equipmentDraft 의 규칙 기반 추출 — 장비 추출 AI API 가 생기면 그 함수만 바꾸면 됨)
- * - [AI 간편 등록] → [수동 등록]: 빈 등록 양식을 열어 직접 적습니다.
+ * 기관·대학 첫 칸 (v19 → v20 AI 사양서 읽기)
+ * - 입력칸 → 사양서 파일 끌어다 놓기 칸(1개). [→] 를 누르면 등록 창이 열리고 AI가 사양서를 읽어 칸을 채웁니다.
+ * - [수동 등록]: 빈 등록 양식을 열어 직접 적습니다.
  */
 export function RegisterHero({ stats, onRegister, onOpenManager }: {
   stats: { total: number; stale: number };
-  onRegister: (text: string) => void;
+  onRegister: (input: RegisterInput) => void;
   onOpenManager: (staleOnly: boolean) => void;
 }) {
-  const { files, add, remove } = useHeroFiles();
+  const [spec, setSpec] = useState<File | null>(null);
+  const files: HeroFile[] = spec ? [{ name: spec.name, size: spec.size, text: "" }] : [];
+  const remove = () => setSpec(null);
   const picker = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const full = files.length >= MAX_FILES;
-  const readable = files.filter((f) => f.text);
+  const full = false; // 1개만 받되, 새로 넣으면 바꿔 끼움
+  const readable = spec ? [spec] : [];
+  const isAi = Boolean(spec && SPEC_AI.test(spec.name));
   const hasFiles = (e: DragEvent) => [...e.dataTransfer.types].includes("Files");
 
   // 칸 밖에 파일을 잘못 떨어뜨려도 브라우저가 파일을 열며 대시보드를 벗어나지 않게
@@ -307,12 +318,23 @@ export function RegisterHero({ stats, onRegister, onOpenManager }: {
 
   const pick = (list: FileList | null) => {
     const all = [...(list ?? [])];
-    const ok = all.filter((f) => READABLE.test(f.name) && f.size <= SPEC_MAX_BYTES);
-    setNote(ok.length < all.length ? "txt·csv·md·json·tsv 글 파일(200KB 이하)만 읽을 수 있어요. PDF·한글·워드는 수동 등록을 이용해 주세요." : null);
-    if (ok.length) void add(ok);
+    if (!all.length) return;
+    const f = all[0];
+    let problem: string | null = null;
+    if (SPEC_OLD.test(f.name)) problem = "구형 한글(HWP)·워드(DOC)는 읽을 수 없어요. 한글·워드에서 PDF(또는 HWPX·DOCX)로 저장해 넣어 주세요.";
+    else if (SPEC_AI.test(f.name)) { if (f.size > SPEC_AI_MAX) problem = "사양서는 10MB 이하만 읽을 수 있어요."; }
+    else if (READABLE.test(f.name)) { if (f.size > SPEC_TEXT_MAX) problem = "글 파일은 200KB 이하만 읽을 수 있어요."; }
+    else problem = "PDF·한글(HWPX)·워드(DOCX) 사양서를 넣어 주세요.";
+    if (problem) { setNote(problem); return; }
+    setNote(all.length > 1 ? "사양서는 한 번에 1개씩 읽어요. 첫 번째 파일만 넣었어요." : null);
+    setSpec(f);
   };
-  // 읽은 파일 내용을 합쳐 AI(현재는 규칙 기반 추출)에 넘겨 등록 양식을 채움
-  const fill = () => { if (readable.length) onRegister(readable.map((f) => f.text).join("\n")); };
+  // PDF·HWPX·DOCX 는 등록 창에서 AI가 읽고, 글 파일은 내용을 넘겨 규칙으로 자동 채움
+  const fill = async () => {
+    if (!spec) return;
+    if (isAi) { onRegister({ kind: "ai", file: spec }); return; }
+    onRegister({ kind: "text", text: (await spec.text()).slice(0, 20_000), name: spec.name });
+  };
 
   return (
     <section className="hero hero--register" aria-labelledby="hero-register-title">
@@ -335,24 +357,26 @@ export function RegisterHero({ stats, onRegister, onOpenManager }: {
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
           onDrop={(e) => { e.preventDefault(); setOver(false); if (!full) pick(e.dataTransfer.files); }}
         >
-          <FileTabs files={files} onRemove={(i) => { remove(i); setNote(null); }} />
+          <FileTabs files={files} onRemove={() => { remove(); setNote(null); }} />
           <button type="button" className="hero-drop__pick" disabled={full} onClick={() => picker.current?.click()}>
             <span className="hero-drop__icon" aria-hidden="true"><Upload size={17} /></span>
             <span className="hero-drop__text">
-              <strong>{over ? "여기에 놓으면 추가돼요"
-                : full ? `파일은 최대 ${MAX_FILES}개까지 넣을 수 있어요`
-                : files.length ? <>사양서 {files.length}개 · <u>더 넣기</u></>
+              <strong>{over ? "여기에 놓으면 넣어져요"
+                : spec ? <>{isAi ? "AI가 읽을 사양서" : "자동으로 읽을 글 파일"} · <u>다른 파일로 바꾸기</u></>
                 : "사양서 파일을 끌어다 놓거나 눌러서 고르세요"}</strong>
-              <small className={note ? "is-warn" : undefined}>{note ?? (files.length ? "→를 누르면 AI가 읽어 등록 양식을 채워요" : "txt·csv·md·json·tsv · 최대 5개")}</small>
+              <small className={note ? "is-warn" : undefined}>{note ?? (spec
+                ? (isAi ? "→를 누르면 AI가 사양서를 읽어 등록 양식을 채워요 (10~30초)" : "→를 누르면 글 내용으로 등록 양식을 자동으로 채워요")
+                : "PDF·한글(HWPX)·워드(DOCX) 1개 · 10MB 이하")}</small>
             </span>
           </button>
-          <input ref={picker} type="file" hidden multiple accept={SPEC_ACCEPT} onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
-          <button type="button" className="hero-input__go" disabled={!readable.length} onClick={fill}
-            aria-label="AI가 파일을 읽어 등록 양식 채우기" title={readable.length ? "AI가 파일을 읽어 등록 양식을 채웁니다" : "사양서 파일을 먼저 넣어 주세요"}>
+          <input ref={picker} type="file" hidden accept={SPEC_ACCEPT} onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
+          <button type="button" className="hero-input__go" disabled={!readable.length} onClick={() => void fill()}
+            aria-label={isAi ? "AI가 사양서를 읽어 등록 양식 채우기" : "사양서로 등록 양식 채우기"}
+            title={!spec ? "사양서 파일을 먼저 넣어 주세요" : isAi ? "AI가 사양서를 읽어 등록 양식을 채웁니다" : "글 내용으로 등록 양식을 자동으로 채웁니다"}>
             <ArrowRight size={17} />
           </button>
         </div>
-        <button type="button" className="hero-ai hero-manual" onClick={() => onRegister("")} title="빈 등록 양식을 열어 직접 입력합니다">
+        <button type="button" className="hero-ai hero-manual" onClick={() => onRegister({ kind: "manual" })} title="빈 등록 양식을 열어 직접 입력합니다">
           <PencilLine size={16} aria-hidden="true" />수동 등록
         </button>
       </div>

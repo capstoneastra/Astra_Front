@@ -215,4 +215,39 @@ export const equipmentService = {
       responseData<EquipmentDto>(await apiClient.get(`/equipment/${Number(id)}`, { signal })),
     );
   },
+  /**
+   * 사양서로 등록 칸 채우기 (백엔드 명세 §2-1 POST /equipment/spec-extractions, 2026-11-30)
+   * multipart `file` 하나(PDF·HWPX·DOCX, 10MB·PDF 100쪽 이하). 저장하지 않고 초안만 돌려줌.
+   * 응답은 보통 10~30초, 최대 약 90초 → 이 요청만 시간 제한 120초 (명세: 100초 이상)
+   */
+  async extractSpecs(file: File, signal?: AbortSignal) {
+    const form = new FormData();
+    form.append("file", file);
+    const data = responseData<SpecExtraction>(
+      await apiClient.post("/equipment/spec-extractions", form, { signal, timeout: 120_000 }),
+    );
+    if (!data || typeof data !== "object" || !data.equipment || !Array.isArray(data.specs) || !Array.isArray(data.testTypes))
+      throw contractError("사양서 읽기 응답 형식을 확인해주세요.");
+    return { ...data, warnings: Array.isArray(data.warnings) ? data.warnings : [] };
+  },
 };
+
+/** POST /equipment/spec-extractions 응답 data — AI가 사양서에서 뽑은 장비 등록 초안 (DB 저장 없음) */
+export interface SpecExtraction {
+  fileName: string;
+  /** PDF · HWPX · DOCX */
+  fileType: string;
+  /** POST /equipment 의 같은 이름 칸에 그대로. 문서에 없으면 null */
+  equipment: {
+    name: string | null; model: string | null; manufacturer: string | null; category: string | null;
+    equipmentType: string | null; description: string | null;
+  };
+  /** 사양 사전 키만. 값·단위는 문서에 적힌 그대로(등록 때 서버가 기준 단위로 환산) */
+  specs: {
+    key: string; label: string; value: number | null; min: number | null; max: number | null; valueText: string | null;
+    unit: string | null; evidence: string | null; confidence: number | null; needsReview: boolean; note: string | null;
+  }[];
+  testTypes: { code: string; nameKo: string | null; evidence: string | null }[];
+  /** 사용자에게 보여 줄 안내 (제외한 사양과 이유, 찾지 못한 모델명 등) */
+  warnings: string[];
+}

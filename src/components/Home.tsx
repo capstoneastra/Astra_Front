@@ -17,6 +17,7 @@ import { Empty, Section, Skeleton } from "./dashboard/DashboardParts";
 import { RequestProgress, progressOf } from "./dashboard/CompanyParts";
 import { ScheduleCalendar } from "./dashboard/ScheduleCalendar";
 import { RegisterHero, RequestHero } from "./dashboard/Hero";
+import type { RegisterInput } from "./dashboard/Hero";
 import EquipmentRegisterDialog from "./equipment/EquipmentRegisterDialog";
 import { extractEquipmentDraft } from "../domain/equipmentDraft";
 import { writeQuickPrefill, type HeroFile } from "../domain/quickPrefill";
@@ -135,6 +136,8 @@ function ApprovalQueue({ onOpenAll }: { onOpenAll: (focus: ApprovalFocus) => voi
 export default function Home({ view, setActiveMenu, onSearch, openRequests, openApprovals }: HomeProps) {
   const { user, setDraftRequestId, equipmentList, catalogQuery } = useWorkspace();
   const [registerDraft, setRegisterDraft] = useState<EquipmentDraft | null>(null);
+  // 등록 창을 열 때마다 새로 그림 (초안에 File 이 들어 있어 JSON 문자열로는 구분이 안 됨)
+  const [registerKey, setRegisterKey] = useState(0);
   const [registered, setRegistered] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<{ id: number; box: RequestBox } | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -209,11 +212,14 @@ export default function Home({ view, setActiveMenu, onSearch, openRequests, open
     if (text || files.length) writeQuickPrefill({ text, files });
     setActiveMenu("quickRequest");
   };
-  const startRegister = (text: string) => {
+  const startRegister = (input: RegisterInput) => {
     setRegistered(false);
-    // 글(사양서 파일 내용)이 있으면 AI(현재는 규칙 기반 추출)로 채우고, 없으면 수동 등록용 빈 양식
-    setRegisterDraft(text ? { ...extractEquipmentDraft(text, (types.data ?? []).map((t) => t.code)), source: "file" }
-      : { name: "", model: "", manufacturer: "", testTypes: [], specs: [], description: "", found: [], source: "manual" });
+    setRegisterKey((k) => k + 1);
+    const blank: EquipmentDraft = { name: "", model: "", manufacturer: "", testTypes: [], specs: [], description: "", found: [] };
+    // PDF·HWPX·DOCX → 빈 양식으로 열고 등록 창에서 백엔드 AI가 읽어 채움 / 글 파일 → 규칙 기반 자동 채움 / 수동 등록 → 빈 양식
+    if (input.kind === "ai") setRegisterDraft({ ...blank, source: "ai", file: input.file });
+    else if (input.kind === "text") setRegisterDraft({ ...extractEquipmentDraft(input.text, (types.data ?? []).map((t) => t.code)), source: "file" });
+    else setRegisterDraft({ ...blank, source: "manual" });
   };
   const openManager = (staleOnly: boolean) => {
     try { window.sessionStorage.setItem("astra.manager.filter", staleOnly ? "stale" : "all"); } catch { /* 저장 불가 환경은 무시 */ }
@@ -283,7 +289,7 @@ export default function Home({ view, setActiveMenu, onSearch, openRequests, open
             )}
           </Section>
         </div>
-        {registerDraft && <EquipmentRegisterDialog key={JSON.stringify(registerDraft)} draft={registerDraft} testTypes={types.data ?? []}
+        {registerDraft && <EquipmentRegisterDialog key={registerKey} draft={registerDraft} testTypes={types.data ?? []}
           onClose={() => setRegisterDraft(null)} onDone={() => setRegistered(true)} />}
       </>}
 
