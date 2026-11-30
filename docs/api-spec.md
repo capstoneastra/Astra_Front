@@ -387,6 +387,7 @@
 |---|---|---|---|
 | GET | `/institutions/me/equipment` | 로그인 | 우리 조직(기업·기관·대학) 장비 목록 (검증 상태, 마지막 갱신일, 갱신 필요 여부). 등록한 장비가 없으면 빈 목록 |
 | POST | `/equipment` | 로그인 | 장비 등록. 기업·기관·대학 모두 가능. `institutionId`는 로그인 사용자 소속 조직으로 서버가 채움 (관리자는 `institutionId` 필수) |
+| POST | `/equipment/spec-extractions` | 로그인(소속 조직 있음) 👑 | 사양서 파일(multipart `file`: PDF·HWPX·DOCX)을 AI가 읽어 등록 칸 초안을 돌려줌 → 200. **저장하지 않음**, 확인 후 `POST /equipment` 로 등록 (2026-11-30 추가) |
 | PATCH | `/equipment/{id}` | 🏛(소유기관) | 기본정보·이용조건·요금·가동률·가용상태 수정 (보낸 값만) → `INSTITUTION_VERIFIED`, `infoUpdatedAt` 갱신 |
 | PUT | `/equipment/{id}/specs` | 🏛(소유기관) | 실제 사양(REAL) 전체를 보낸 목록으로 교체 (빈 목록이면 REAL 삭제). MOCK 사양은 수정 불가 |
 | PUT | `/equipment/{id}/test-types` | 🏛(소유기관) | 가능 시험유형 + 예상 비용·소요기간 (기능 4 데이터) |
@@ -403,6 +404,63 @@
 - 장비 기본정보·사양·시험유형 변경은 `equipment_change_logs`에 `action`(CREATE / UPDATE / SPECS_UPDATE / TEST_TYPES_UPDATE / CONFIRM / DEACTIVATE / TRANSFER)과 `changes` `{"필드": {"before", "after"}}`로 기록. 정비 등록자는 별도 일정의 createdBy로 기록
 - 이용료 (2026-11-24): `usage.vatIncluded`(true/false) 입력 추가. 이용료 문구가 아직 없는 장비에 `feeText` 없이 `feeAmount`·`feeUnit`·`vatIncluded` 를 보내면 서버가 `"12,000원/시간 (부가세 별도)"` 형식으로 feeText 를 만듦 (금액·단위가 없거나 `NEGOTIABLE` 이면 `"협의"`). 이미 문구가 있으면 PATCH 규칙대로 feeText 를 보낸 경우에만 바뀌므로, 금액을 바꿀 때는 feeText 도 같이 보내 주세요
 - 입력 오류는 `400 VALIDATION_FAILED` + 필드 경로 (`specs[0].value`: 값 없음, `specs[0].min`: min > max, `specs[1].key`: 키 중복, `testTypes[0].code`: 없는 코드·중복)
+
+**사양서로 등록 칸 채우기 (`POST /equipment/spec-extractions`, AI, 2026-11-30 추가)**
+
+장비 등록 화면에서 사양서를 올리면 AI가 장비명·모델·제조사·분류·장비 유형·설명·사양·가능 시험유형을 뽑아 **초안만** 돌려줍니다. 장비·사양·파일은 저장하지 않습니다. 프론트는 이 값으로 폼을 채우고, 사용자가 확인·수정한 뒤 기존 `POST /equipment` 로 등록합니다.
+
+| 항목 | 규칙 |
+|---|---|
+| 요청 | `multipart/form-data`, 파트 이름 `file` (JSON 아님) |
+| 받는 형식 | **PDF** (스캔본·표 포함, AI가 직접 읽음), **HWPX**(한글 2014 이후 기본 저장 형식), **DOCX**(워드). 형식은 확장자가 아니라 파일 내용으로 판단 |
+| 받지 않는 형식 | 구형 **HWP**·**DOC**(바이너리), 엑셀·PPT·이미지 등 → `400` + "PDF로 저장해 올려 주세요" 안내. 한글에서 `다른 이름으로 저장 → PDF` 또는 `HWPX` 로 저장하면 됨 |
+| 크기·쪽수 | 파일 10MB 이하, PDF 100쪽 이하 (쪽수를 확인할 수 있는 PDF만 검사). 암호 걸린 PDF는 `400` |
+| 긴 문서 | HWPX·DOCX 본문은 앞 6만 자까지만 읽고 `warnings` 에 안내 |
+| 권한 | 로그인 + 소속 조직이 있는 회원(기업·기관·대학), 관리자. 소속 조직이 없으면 `403` |
+| 횟수 제한 | 사용자당 1분에 5번 (`429 TOO_MANY_REQUESTS`, `details.retryAfter` 초). 형식 오류(400)로 거절된 요청은 세지 않음 |
+| 응답 시간 | 보통 10~30초, 최대 약 90초. **프론트 요청 타임아웃을 100초 이상**으로 두고 로딩 표시 |
+| AI 실패 | `502 AI_UPSTREAM_ERROR` (응답 구조가 깨졌거나 AI 호출 실패) → "직접 입력" 안내 또는 재시도 |
+
+응답 `data`:
+
+| 필드 | 형식·의미 |
+|---|---|
+| fileName, fileType | 올린 파일 이름, `PDF` · `HWPX` · `DOCX` |
+| equipment | `{ name, model, manufacturer, category, equipmentType, description }`. 문서에 없으면 각 칸 `null`. `POST /equipment` 의 같은 이름 칸에 그대로 넣음 |
+| specs[] | `{ key, label, value, min, max, valueText, unit, evidence, confidence, needsReview, note }`. `key·label·value·min·max·valueText·unit` 은 `POST /equipment` 의 `specs[]` 에 그대로 넣을 수 있음 |
+| testTypes[] | `{ code, nameKo, evidence }`. `POST /equipment` 의 `testTypes[].code` 로 사용 (예상 비용·소요일은 사용자가 입력) |
+| warnings[] | 사용자에게 보여 줄 안내 문장 (제외한 사양과 이유, 문서에서 찾지 못한 모델명, 시험유형 누락 등) |
+
+- 사양은 사양 사전(§2-2 `GET /equipment/spec-definitions`)의 키만 나옵니다. 사전에 없는 사양, 값 형식(NUMBER/RANGE/TEXT)·단위가 사전과 맞지 않는 항목은 빼고 `warnings` 에 이유를 적습니다. 그래서 `specs` 를 그대로 등록해도 사양 검증(400)에 걸리지 않습니다
+- 값·단위는 **문서에 적힌 그대로**입니다 (예: `3 kHz`). 등록할 때 서버가 기준 단위로 환산합니다 (`3000 Hz`, `originalUnit=kHz`)
+- `needsReview=true` 는 확인이 필요한 값입니다. 근거 문구를 원문에서 찾지 못했거나, AI 확신도가 0.9 미만이거나, 문서에 단위가 없어 기준 단위로 가정한 경우이며 이유는 `note` 에 있습니다. 화면에서 강조해 주세요. 모든 값이 AI 추출값이므로 `needsReview=false` 여도 "AI가 채움, 확인 필요" 표시를 권장합니다
+- HWPX·DOCX 는 본문 글자와 대조해 **문서에 없는 숫자는 뺍니다**. PDF 는 원문 대조를 할 수 없어 확신도·근거로만 `needsReview` 를 정합니다
+- 이용 조건(요금·가용 상태 등)과 지역은 채우지 않습니다. 사용자가 입력합니다
+- 시험(TEST)·측정(MEASUREMENT) 장비인데 `testTypes` 가 비어 있으면, 등록 전에 시험유형을 골라야 한다는 안내가 `warnings` 에 들어갑니다 (등록 API 규칙)
+
+```json
+// POST /equipment/spec-extractions  (multipart: file=EDS5000_사양서.pdf)
+// → 200
+{ "success": true,
+  "data": {
+    "fileName": "EDS5000_사양서.pdf", "fileType": "PDF",
+    "equipment": { "name": "진동시험기", "model": "EDS5000LS4-445", "manufacturer": "(주)팜테크",
+                   "category": "검사/시험장비", "equipmentType": "TEST",
+                   "description": "전동식 진동시험기로 정현파·랜덤 진동시험을 할 수 있습니다." },
+    "specs": [
+      { "key": "frequency", "label": "주파수 범위", "value": null, "min": 5, "max": 3000, "valueText": null, "unit": "Hz",
+        "evidence": "Frequency Range 5 ~ 3,000 Hz", "confidence": 0.95, "needsReview": false, "note": null },
+      { "key": "max_payload", "label": "최대 시료 질량", "value": 300, "min": null, "max": null, "valueText": null, "unit": "kg",
+        "evidence": "Max. Payload 300", "confidence": 0.92, "needsReview": true,
+        "note": "문서에 단위가 없어 기준 단위(kg)로 가정했습니다." } ],
+    "testTypes": [ { "code": "VIBRATION", "nameKo": "진동시험", "evidence": "정현파·랜덤 진동시험 가능" } ],
+    "warnings": [ "온도 범위: 값 형식이나 단위(없음)를 사양 사전에 맞출 수 없어 제외했습니다." ] } }
+
+// → 400 (구형 한글 파일)
+{ "success": false, "error": { "code": "VALIDATION_FAILED",
+  "message": "구형 한글(HWP)·워드(DOC) 파일은 읽을 수 없습니다. 한글·워드에서 PDF(또는 HWPX·DOCX)로 저장한 뒤 올려 주세요.",
+  "details": { "field": "file" } } }
+```
 
 **초기 데이터 → 기관 인수인계 흐름**
 1. 관리자가 공개자료로 모은 71대를 `import`로 적재 (`verification_status=NEEDS_MANUAL_REVIEW`, 화면에 "기관 미확인" 표시)
