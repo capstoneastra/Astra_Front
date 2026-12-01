@@ -9,6 +9,7 @@ import { Section, Skeleton } from "./DashboardParts";
 import BarChart from "./BarChart";
 import type { BarRow } from "./BarChart";
 import ApiState from "../ui/ApiState";
+import { availabilityCode, availabilityInfo } from "../../domain/constants";
 
 /*
  * 운영 통계 (11/26 추가): 의뢰 흐름 · 기관 운영 · 장비 · 회원
@@ -166,12 +167,11 @@ export function InstitutionLoad() {
 }
 
 /** 장비 찾기·보유 장비 관리와 같은 이름 */
-const availabilityLabels: Record<string, string> = {
-  AVAILABLE: "이용 가능", BUSY: "사용 중", MAINTENANCE: "점검 중", UNAVAILABLE: "이용 불가", UNKNOWN: "정보 없음",
-};
+const availabilityLabels: Record<string, string> = Object.fromEntries(
+  Object.entries(availabilityInfo).map(([code, info]) => [code, info.short]));
 const AVAILABILITY_ORDER: { key: string; tone: string }[] = [
   { key: "AVAILABLE", tone: "tone-green" },
-  { key: "BUSY", tone: "tone-blue" },
+  { key: "BUSY", tone: "tone-amber" },
   { key: "MAINTENANCE", tone: "tone-red" },
   { key: "UNAVAILABLE", tone: "tone-violet" },
   { key: "UNKNOWN", tone: "tone-muted" },
@@ -181,7 +181,7 @@ const AVAILABILITY_ORDER: { key: string; tone: string }[] = [
 export function AvailabilityMix() {
   const { equipmentList, catalogQuery } = useWorkspace();
   const total = equipmentList.length;
-  const parts = AVAILABILITY_ORDER.map((p) => ({ ...p, value: equipmentList.filter((e) => (e.availability ?? "UNKNOWN") === p.key).length }))
+  const parts = AVAILABILITY_ORDER.map((p) => ({ ...p, value: equipmentList.filter((e) => availabilityCode(e) === p.key).length }))
     .filter((p) => p.value > 0);
   const known = total - (parts.find((p) => p.key === "UNKNOWN")?.value ?? 0);
   return (

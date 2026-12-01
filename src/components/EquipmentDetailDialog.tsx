@@ -6,6 +6,7 @@ import { canAccessMenu } from "../auth/permissions";
 import { Badge, Button } from "./ui";
 import ApiState from "./ui/ApiState";
 import { specValue } from "../domain/specValue";
+import { availabilityInfo } from "../domain/constants";
 import type { ReactNode } from "react";
 import type { Equipment } from "../services/equipmentService";
 
@@ -91,10 +92,7 @@ export default function EquipmentDetailDialog({
               <dd>
                 {data.usage?.availability === "AVAILABLE"
                   ? "이용 가능 · 최종 일정은 기관 확인 필요"
-                  : data.usage?.availability &&
-                      data.usage.availability !== "UNKNOWN"
-                    ? data.usage.availability
-                    : "확인 필요"}
+                  : (availabilityInfo[data.usage?.availability ?? "UNKNOWN"] ?? availabilityInfo.UNKNOWN).label}
               </dd>
             </div>
             <div>

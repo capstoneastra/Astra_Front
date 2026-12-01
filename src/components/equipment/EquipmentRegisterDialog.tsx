@@ -13,6 +13,7 @@ import { similarEquipment } from "../../domain/equipmentDraft";
 import type { DraftSpec, EquipmentDraft } from "../../domain/equipmentDraft";
 import { Button, FormField } from "../ui/index";
 import { Feedback } from "../workflow/Feedback";
+import { availabilityOptions } from "../../domain/constants";
 
 /**
  * 장비 등록 창 (v19 — 대시보드 장비 등록 칸에서 열림)
@@ -36,9 +37,7 @@ const ACCESS: [string, string][] = [["UNKNOWN", "확인 필요"], ["EXTERNAL_ALL
 const OPERATION: [string, string][] = [
   ["UNKNOWN", "확인 필요"], ["INSTITUTION_OPERATED", "기관 전담 운영"], ["SUPERVISED_SELF_SERVICE", "입회 후 직접 사용"], ["SELF_SERVICE", "직접 사용"],
 ];
-const AVAILABILITY: [string, string][] = [
-  ["UNKNOWN", "확인 필요"], ["AVAILABLE", "운영 가능"], ["BUSY", "사용 중 · 일정 협의"], ["MAINTENANCE", "정비 중"], ["UNAVAILABLE", "제공 중단"],
-];
+const AVAILABILITY = availabilityOptions;
 const FEE_UNITS: [string, string][] = [["NEGOTIABLE", "협의"], ["HOUR", "시간당"], ["DAY", "일당"], ["SAMPLE", "시료당"], ["CASE", "건당"]];
 /** 시험 종류가 꼭 있어야 하는 분류 (명세: 활성 TEST/MEASUREMENT 장비는 시험유형 1개 이상) */
 const NEEDS_TYPES = ["TEST", "MEASUREMENT"];

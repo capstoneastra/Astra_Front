@@ -87,7 +87,8 @@ export interface RequestSummary {
   companyName?: string | null;
   desiredStartDate?: string | null;
   desiredEndDate?: string | null;
-  revision: RequestRevision;
+  /** 상세에만 있음 (목록 행에는 없음) */
+  revision?: RequestRevision;
 }
 
 export interface RequestRevision {
@@ -106,6 +107,7 @@ export interface RequestContent {
 }
 
 export interface RequestDetail extends RequestSummary {
+  revision: RequestRevision;
   reservations: ReservationRecord[];
   version: number;
   /** 예전 응답: 보완 요청 목록. 지금 서버는 이 대신 열린 보완 요청 하나(openSupplement)를 준다. */

@@ -7,6 +7,7 @@ import { catalogService } from "../../services/catalogService";
 import { Badge, Button, FormField } from "../ui/index";
 import ApiState from "../ui/ApiState";
 import { Feedback } from "./Feedback";
+import { availabilityOptions } from "../../domain/constants";
 
 /** 접힌 사양 줄에 보이는 값 요약: 단일값 / 최솟값~최댓값 / 이상·이하 */
 function specSummary(spec) {
@@ -152,11 +153,7 @@ export default function EquipmentEditDialog({ equipmentId, onClose }) {
                   value={value.usage.availability ?? "UNKNOWN"}
                   onChange={(e) => setUsage("availability", e.target.value)}
                 >
-                  <option value="UNKNOWN">확인 필요</option>
-                  <option value="AVAILABLE">이용 가능</option>
-                  <option value="BUSY">사용 중</option>
-                  <option value="MAINTENANCE">점검 중</option>
-                  <option value="UNAVAILABLE">이용 불가</option>
+                  {availabilityOptions.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
                 </select>
               </FormField>
               <FormField id="edit-equipment-access" label="이용조건">

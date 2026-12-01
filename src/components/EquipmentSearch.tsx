@@ -22,6 +22,7 @@ import {
 } from "./ui";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { equipmentService, equipmentView, specLabel, testTypeLabel } from "../services/equipmentService";
+import { availabilityCode, availabilityInfo } from "../domain/constants";
 import { valueText } from "../domain/constants";
 import { catalogService } from "../services/catalogService";
 import { canAccessMenu } from "../auth/permissions";
@@ -87,7 +88,11 @@ export default function EquipmentSearch({
   const [page, setPage] = useState(initialView?.page ?? 0);
   const [regions, setRegions] = useState<string[]>(initialView?.regions ?? (initialView?.region ? [initialView.region] : []));
   const [testType, setTestType] = useState(initialView?.testType ?? "");
-  const [availabilityFilter, setAvailabilityFilter] = useState(initialView?.availability ?? "");
+  // 저장된 화면 상태에 예전 값(LIMITED 등)이 남아 있으면 400 이 나므로, 지금 있는 상태 값만 이어 씀
+  const [availabilityFilter, setAvailabilityFilter] = useState(() => {
+    const saved = initialView?.availability ?? "";
+    return saved && saved in availabilityInfo ? saved : "";
+  });
   const [equipmentType, setEquipmentType] = useState(initialView?.equipmentType ?? "");
   // 공동활용·공인시험 체크박스는 없앰. 예시 데이터는 항상 포함(시연 때 구두로 안내)
   const externalOnly = false;
@@ -127,7 +132,7 @@ export default function EquipmentSearch({
           (!regions.length || regions.includes(e.region)) &&
           (!institutionId || e.institutionId === institutionId) &&
           (!testType || e.testTypes.includes(testType)) &&
-          (!availabilityFilter || (e.usage?.availability ?? e.availability) === availabilityFilter) &&
+          (!availabilityFilter || availabilityCode(e) === availabilityFilter) &&
           (!equipmentType || e.equipmentType === equipmentType) &&
           (!externalOnly || String(e.usage?.accessScope ?? "").includes("외부")) &&
           (includeMock || !e.isMock));
@@ -180,11 +185,8 @@ export default function EquipmentSearch({
   const popular = [...(types.data ?? [])].filter((t) => (t.equipmentCount ?? 0) > 0)
     .sort((x, y) => (y.equipmentCount ?? 0) - (x.equipmentCount ?? 0)).slice(0, 8);
   const filtersActive = Boolean(regions.length || institutionId || testType || availabilityFilter || equipmentType || externalOnly || accreditedOnly);
-  // 백엔드 Availability 값 그대로 (AVAILABLE·BUSY·MAINTENANCE·UNAVAILABLE·UNKNOWN). 다른 값을 보내면 400이 난다.
-  const availability: Record<string, [string, string]> = {
-    AVAILABLE: ["이용 가능", "green"], BUSY: ["사용 중 · 일정 협의", "amber"], MAINTENANCE: ["점검 중", "red"],
-    UNAVAILABLE: ["이용 불가", "red"], UNKNOWN: ["정보 없음 · 기관 문의", "neutral"],
-  };
+  const availability: Record<string, [string, string]> = Object.fromEntries(
+    Object.entries(availabilityInfo).map(([code, info]) => [code, [info.label, info.tone]]));
   // 비교 제안: 2대째(이상)를 담은 순간에만 띄움
   const [prompt, setPrompt] = useState(false);
   const [promptHover, setPromptHover] = useState(false);
@@ -293,7 +295,7 @@ export default function EquipmentSearch({
             </div>
             {filteredEquipment.map((equip, index) => {
               const inCompare = comparisonIds.includes(equip.id);
-              const status = availability[equip.availability ?? equip.usage?.availability ?? ""];
+              const status = availability[availabilityCode(equip)];
               const own = user.organization?.id != null && equip.institutionId === user.organization.id;
               return (
                 <div role="row" className={`eq-row${inCompare ? " is-comparing" : ""}`} key={equip.id} style={{ "--i": Math.min(index, 12) } as CSSProperties}>

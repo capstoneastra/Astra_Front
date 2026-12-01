@@ -9,15 +9,9 @@ import { equipmentService, testTypeLabel } from "../services/equipmentService";
 import type { Equipment } from "../services/equipmentService";
 import type { EquipmentSpec } from "../services/contracts";
 import ApiState from "./ui/ApiState";
-import { valueText } from "../domain/constants";
+import { availabilityInfo, valueText } from "../domain/constants";
 
-const availabilityLabels: Record<string, { label: string; tone: string }> = {
-  AVAILABLE: { label: "이용 가능", tone: "green" },
-  BUSY: { label: "사용 중 · 일정 협의", tone: "amber" },
-  MAINTENANCE: { label: "점검 중", tone: "amber" },
-  UNAVAILABLE: { label: "이용 불가", tone: "neutral" },
-  UNKNOWN: { label: "정보 없음 · 기관 문의", tone: "neutral" },
-};
+const availabilityLabels: Record<string, { label: string; tone: string }> = availabilityInfo;
 
 /** 비교용 크기 값: 단일 값이면 그대로, 범위면 상한을 사용합니다. */
 const magnitude = (spec?: EquipmentSpec | null) => (spec ? spec.value ?? spec.max ?? null : null);
