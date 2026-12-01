@@ -187,7 +187,7 @@ export default function Home({ view, setActiveMenu, onSearch, openRequests, open
   const requestInfo = new Map<number, RequestSummary>((sentRequests.data?.content ?? []).map((r) => [r.id, r]));
   const labeled: UpcomingItem[] = upcoming.map((u) => {
     const r = requestInfo.get(u.requestId);
-    return { ...u, title: r?.title, party: provider ? r?.revision?.content?.applicant?.companyName : r?.institution?.name };
+    return { ...u, title: r?.title, party: provider ? r?.companyName ?? r?.revision?.content?.applicant?.companyName : r?.institution?.name };
   });
   const progressItems: ProgressItem[] | null = sentRequests.data ? sentRequests.data.content
     .filter((r) => !["DRAFT", "COMPLETED", "REJECTED", "CANCELED"].includes(r.status))

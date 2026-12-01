@@ -30,7 +30,8 @@ button.requests-row:hover .requests-row__cta svg { color: var(--blue); transform
 .requests-row__cta svg { transition: transform .15s, color .15s; }
 .requests-table--received { container-type: inline-size; }
 .requests-table--received .requests-row {
-  grid-template-columns: minmax(0, 1fr) minmax(0, clamp(8ch, 16cqi, 22ch)) repeat(2, 12ch) 11.5em;
+  /* 넓은 화면에서 '의뢰' 열만 늘어나 나머지가 오른쪽에 몰리지 않게, 남는 폭을 모든 열에 비율로 나눔 */
+  grid-template-columns: minmax(0, 2fr) minmax(8ch, 1.3fr) repeat(2, minmax(12ch, .9fr)) minmax(11.5em, 1.2fr);
   gap: 10px;
   padding-inline: 10px;
   font-size: var(--fs-sm);

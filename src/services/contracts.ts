@@ -83,6 +83,10 @@ export interface RequestSummary {
   institution?: NamedResource | null;
   submittedAt?: string | null;
   createdAt?: string | null;
+  /** 목록(GET /test-requests)은 revision 없이 이 세 값만 준다 */
+  companyName?: string | null;
+  desiredStartDate?: string | null;
+  desiredEndDate?: string | null;
   revision: RequestRevision;
 }
 

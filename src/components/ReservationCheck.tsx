@@ -57,7 +57,7 @@ export default function ReservationCheck({
   const term = keyword.trim().toLowerCase();
   const rows = all
     .filter((r) => !current.statuses.length || current.statuses.includes(r.status))
-    .filter((r) => !term || `${r.title} ${r.requestNo} ${r.equipment?.name ?? ""} ${r.institution?.name ?? ""} ${r.revision?.content?.applicant?.companyName ?? ""}`.toLowerCase().includes(term));
+    .filter((r) => !term || `${r.title} ${r.requestNo} ${r.equipment?.name ?? ""} ${r.institution?.name ?? ""} ${r.companyName ?? r.revision?.content?.applicant?.companyName ?? ""}`.toLowerCase().includes(term));
 
 
   return (
@@ -107,8 +107,8 @@ export default function ReservationCheck({
                     <strong>{item.title || item.equipment?.name}</strong>
                     <small>{item.requestNo} · {item.equipment?.name}</small>
                   </span>
-                  <span className="requests-row__org">{received ? item.revision?.content?.applicant?.companyName ?? "—" : item.institution?.name ?? "—"}</span>
-                  <span className="requests-row__date">{received && <span className="requests-row__date-label">희망 시험일</span>}{item.revision?.content?.schedule?.desiredStartDate ?? "협의"}</span>
+                  <span className="requests-row__org">{received ? item.companyName ?? item.revision?.content?.applicant?.companyName ?? "—" : item.institution?.name ?? "—"}</span>
+                  <span className="requests-row__date">{received && <span className="requests-row__date-label">희망 시험일</span>}{item.desiredStartDate ?? item.revision?.content?.schedule?.desiredStartDate ?? "협의"}</span>
                   <span className="requests-row__date">{received && <span className="requests-row__date-label">접수일</span>}{item.submittedAt ? seoulDate(item.submittedAt) : "미제출"}</span>
                   <span className={received ? "requests-row__status" : undefined}>
                     <Badge tone={requestStatusTones[item.status]} dot>{requestStatusLabels[item.status] ?? item.status}</Badge>
