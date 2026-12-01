@@ -180,7 +180,11 @@ export default function EquipmentSearch({
   const popular = [...(types.data ?? [])].filter((t) => (t.equipmentCount ?? 0) > 0)
     .sort((x, y) => (y.equipmentCount ?? 0) - (x.equipmentCount ?? 0)).slice(0, 8);
   const filtersActive = Boolean(regions.length || institutionId || testType || availabilityFilter || equipmentType || externalOnly || accreditedOnly);
-  const availability: Record<string, [string, string]> = { AVAILABLE: ["이용 가능", "green"], LIMITED: ["일정 제한", "amber"], MAINTENANCE: ["점검 중", "red"] };
+  // 백엔드 Availability 값 그대로 (AVAILABLE·BUSY·MAINTENANCE·UNAVAILABLE·UNKNOWN). 다른 값을 보내면 400이 난다.
+  const availability: Record<string, [string, string]> = {
+    AVAILABLE: ["이용 가능", "green"], BUSY: ["사용 중 · 일정 협의", "amber"], MAINTENANCE: ["점검 중", "red"],
+    UNAVAILABLE: ["이용 불가", "red"], UNKNOWN: ["정보 없음 · 기관 문의", "neutral"],
+  };
   // 비교 제안: 2대째(이상)를 담은 순간에만 띄움
   const [prompt, setPrompt] = useState(false);
   const [promptHover, setPromptHover] = useState(false);

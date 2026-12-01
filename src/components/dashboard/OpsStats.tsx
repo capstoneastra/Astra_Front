@@ -167,11 +167,10 @@ export function InstitutionLoad() {
 
 /** 장비 찾기·보유 장비 관리와 같은 이름 */
 const availabilityLabels: Record<string, string> = {
-  AVAILABLE: "이용 가능", LIMITED: "일정 제한", BUSY: "사용 중", MAINTENANCE: "점검 중", UNAVAILABLE: "이용 불가", UNKNOWN: "정보 없음",
+  AVAILABLE: "이용 가능", BUSY: "사용 중", MAINTENANCE: "점검 중", UNAVAILABLE: "이용 불가", UNKNOWN: "정보 없음",
 };
 const AVAILABILITY_ORDER: { key: string; tone: string }[] = [
   { key: "AVAILABLE", tone: "tone-green" },
-  { key: "LIMITED", tone: "tone-amber" },
   { key: "BUSY", tone: "tone-blue" },
   { key: "MAINTENANCE", tone: "tone-red" },
   { key: "UNAVAILABLE", tone: "tone-violet" },

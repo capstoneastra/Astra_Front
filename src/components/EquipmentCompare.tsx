@@ -13,9 +13,10 @@ import { valueText } from "../domain/constants";
 
 const availabilityLabels: Record<string, { label: string; tone: string }> = {
   AVAILABLE: { label: "이용 가능", tone: "green" },
-  LIMITED: { label: "일정 제한", tone: "amber" },
+  BUSY: { label: "사용 중 · 일정 협의", tone: "amber" },
   MAINTENANCE: { label: "점검 중", tone: "amber" },
   UNAVAILABLE: { label: "이용 불가", tone: "neutral" },
+  UNKNOWN: { label: "정보 없음 · 기관 문의", tone: "neutral" },
 };
 
 /** 비교용 크기 값: 단일 값이면 그대로, 범위면 상한을 사용합니다. */

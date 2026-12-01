@@ -14,13 +14,13 @@ import type { Equipment } from "../services/equipmentService";
 import { valueText } from "../domain/constants";
 import { needsUpdate } from "./dashboard/ProviderParts";
 
-const OPERATION: Record<string, [string, string]> = { AVAILABLE: ["운영 중", "green"], LIMITED: ["일정 제한", "amber"], MAINTENANCE: ["점검 중", "red"] };
+const OPERATION: Record<string, [string, string]> = { AVAILABLE: ["운영 중", "green"], BUSY: ["사용 중 · 일정 협의", "amber"], MAINTENANCE: ["점검 중", "red"], UNAVAILABLE: ["제공 중단", "red"] };
 const operation = (item: Equipment) => OPERATION[item.availability ?? item.usage?.availability ?? ""] ?? ["상태 미등록", "neutral"];
 /** 이용 범위 코드 → 화면 이름 (장비 상세·정보 수정 창과 같은 말) */
 const ACCESS: Record<string, string> = { EXTERNAL_ALLOWED: "외부 이용 가능", INTERNAL_ONLY: "기관 내부 전용" };
 /** 코드면 한글로, 이미 글로 들어온 값은 그대로, UNKNOWN·빈 값은 null */
 const accessText = (scope?: string | null) => (!scope || scope === "UNKNOWN" ? null : ACCESS[scope] ?? scope);
-type StatusFilter = "all" | "AVAILABLE" | "LIMITED" | "MAINTENANCE" | "stale";
+type StatusFilter = "all" | "AVAILABLE" | "BUSY" | "MAINTENANCE" | "stale";
 /** 한 번에 그리는 행 수 — 관리자는 전체 장비(수백 대)를 보므로 나눠서 그림 */
 const PAGE_ROWS = 50;
 const availabilityOf = (e: Equipment) => e.availability ?? e.usage?.availability;
@@ -52,7 +52,7 @@ export default function EquipmentManager() {
     return [
       { key: "all", label: "전체", count: managedEquipment.length },
       { key: "AVAILABLE", label: "운영 중", count: count("AVAILABLE") },
-      { key: "LIMITED", label: "일정 제한", count: count("LIMITED") },
+      { key: "BUSY", label: "사용 중", count: count("BUSY") },
       { key: "MAINTENANCE", label: "점검 중", count: count("MAINTENANCE") },
       { key: "stale", label: "정보 갱신 필요", count: managedEquipment.filter((e) => (checks.get(e.id)?.reasons.length ?? 0) > 0).length },
     ];
