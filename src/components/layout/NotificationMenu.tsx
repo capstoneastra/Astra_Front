@@ -79,7 +79,6 @@ export default function NotificationMenu({ userId, role, open, onToggle, onClose
                       <span>{rest}</span>
                       <small>{timeAgo(item.createdAt)}</small>
                     </span>
-                    <span className="notice-menu__action">{target.action}</span>
                   </button>
                 </li>
               );
