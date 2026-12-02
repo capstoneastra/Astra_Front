@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { Check, CheckCircle2, Download, ExternalLink, FileText, PencilLine, Trash2, Upload } from "lucide-react";
 import { invalidateData } from "../../api/cache";
-import { CheckCircle2, Download, ExternalLink, FileText, PencilLine, Trash2, Upload } from "lucide-react";
 import { useAuth } from "../../auth/context";
 import { useAction } from "../../hooks/useAction";
 import { useApiQuery } from "../../hooks/useApiQuery";
@@ -14,7 +15,7 @@ import { Feedback } from "./Feedback";
 
 /**
  * 시험 결과·성적서 → 시험 완료 (백엔드 규칙: 결과가 없으면 완료 시 409 REQUEST_INVALID_STATUS)
- * - 장비 보유 조직: 일정 확정(CONFIRMED) 뒤 결과 등록·수정 → (선택) 성적서 파일 → 시험 완료 처리
+ * - 장비 보유 조직: 일정 확정(CONFIRMED) 뒤 ① 결과 등록·수정 → ② (선택) 성적서 파일 → ③ 시험 완료 처리
  * - 의뢰 기업: 등록된 결과와 성적서 파일을 보고 내려받기
  * PUT /test-requests/{id}/result · POST/GET /test-requests/{id}/attachments(category=RESULT_REPORT) · POST /test-requests/{id}/complete
  */
@@ -39,6 +40,35 @@ function saveBlob(blob: Blob, fileName: string) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** 패널 안의 한 단계 (번호·제목·오른쪽 버튼). step 이 없으면 번호 없이 제목만 */
+function Block({ step, done, title, tag, aside, children }: {
+  step?: number;
+  done?: boolean;
+  title: string;
+  tag?: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`test-result__block${done ? " is-done" : ""}`}>
+      <div className="test-result__block-head">
+        <h4>
+          {step != null && (
+            <span className="test-result__num" aria-hidden="true">
+              {done ? <Check size={12} strokeWidth={3} /> : step}
+            </span>
+          )}
+          {title}
+          {tag && <small>{tag}</small>}
+          {step != null && <span className="sr-only">{done ? " (완료)" : " (남음)"}</span>}
+        </h4>
+        {aside}
+      </div>
+      {children}
+    </div>
+  );
 }
 
 type Draft = { summary: string; reportNo: string; reportUrl: string };
@@ -114,168 +144,157 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
   };
 
   const status = completed
-    ? { tone: "green", label: "전달 완료" }
+    ? { tone: "green", label: "시험 완료" }
     : result
       ? { tone: "cyan", label: "결과 등록됨" }
-      : { tone: "amber", label: "결과 대기" };
-  const steps = [
-    { label: "결과 등록", done: Boolean(result) },
-    { label: "성적서 파일", done: reports.length > 0, optional: true },
-    { label: "시험 완료", done: completed },
-  ];
+      : { tone: "amber", label: canManage ? "결과 등록 필요" : "결과 준비 중" };
+  // 번호는 기관이 할 일을 순서대로 보여 줄 때만
+  const step = (n: number) => (canManage ? n : undefined);
+  const showFiles = canManage || reports.length > 0 || Boolean(files.error);
 
   return (
     <section className="test-result" aria-labelledby="test-result-title">
-      <div className="test-result__head">
+      <header className="test-result__head">
         <div>
           <h3 id="test-result-title">시험 결과·성적서</h3>
-          <p className="field-hint">
+          <p className="test-result__lead">
             {canManage
-              ? "결과를 등록해야 시험 완료로 바꿀 수 있습니다. 등록·수정하면 의뢰 기업에 알림이 갑니다."
+              ? completed
+                ? "완료된 시험입니다. 성적서 파일은 계속 추가할 수 있습니다."
+                : "결과를 등록해야 시험 완료 처리를 할 수 있습니다."
               : "장비 보유 기관이 등록한 시험 결과와 성적서입니다."}
           </p>
         </div>
         <Badge tone={status.tone} dot>{status.label}</Badge>
-      </div>
+      </header>
 
-      {canManage && (confirmed || completed) && (
-        <ol className="test-result__steps" aria-label="완료까지 남은 단계">
-          {steps.map((step, i) => (
-            <li key={step.label} className={step.done ? "is-done" : ""}>
-              <span className="test-result__step-dot" aria-hidden="true">
-                {step.done ? <CheckCircle2 size={14} /> : i + 1}
-              </span>
-              {step.label}
-              {step.optional && <small>선택</small>}
-              <span className="sr-only">{step.done ? " (완료)" : " (남음)"}</span>
-            </li>
-          ))}
-        </ol>
-      )}
+      <Block
+        step={step(1)}
+        done={Boolean(result)}
+        title="시험 결과"
+        aside={editable && result && !form && (
+          <Button variant="secondary" icon={PencilLine} className="test-result__mini" disabled={busy} onClick={startEdit}>
+            수정
+          </Button>
+        )}
+      >
+        {result && !form && (
+          <div className="test-result__card">
+            <p className="test-result__summary">{result.summary}</p>
+            <dl className="test-result__facts">
+              <div>
+                <dt>성적서 번호</dt>
+                <dd>{result.reportNo || <span className="test-result__none">없음</span>}</dd>
+              </div>
+              <div>
+                <dt>성적서 링크</dt>
+                <dd>
+                  {result.reportUrl ? (
+                    <a href={result.reportUrl} target="_blank" rel="noopener noreferrer" className="test-result__link">
+                      새 창에서 열기 <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  ) : <span className="test-result__none">없음</span>}
+                </dd>
+              </div>
+              <div>
+                <dt>{result.updatedAt && result.updatedAt !== result.registeredAt ? "최종 수정" : "등록"}</dt>
+                <dd>
+                  {result.registeredBy?.name ?? "기관 담당자"}
+                  <span className="test-result__when">{formatDate(result.updatedAt ?? result.registeredAt)}</span>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
 
-      {result && !form && (
-        <div className="test-result__card">
-          <p className="test-result__summary">{result.summary}</p>
-          <dl className="test-result__facts">
-            <div>
-              <dt>성적서 번호</dt>
-              <dd>{result.reportNo || "없음"}</dd>
-            </div>
-            <div>
-              <dt>성적서 링크</dt>
-              <dd>
-                {result.reportUrl ? (
-                  <a href={result.reportUrl} target="_blank" rel="noopener noreferrer" className="test-result__link">
-                    링크 열기 <ExternalLink size={13} aria-hidden="true" />
-                  </a>
-                ) : "없음"}
-              </dd>
-            </div>
-            <div>
-              <dt>등록</dt>
-              <dd>
-                {result.registeredBy?.name ?? "기관 담당자"} · {formatDate(result.registeredAt)}
-                {result.updatedAt && result.updatedAt !== result.registeredAt && (
-                  <small> (수정 {formatDate(result.updatedAt)})</small>
-                )}
-              </dd>
-            </div>
-          </dl>
-          {editable && (
-            <div className="form-actions">
-              <Button variant="secondary" icon={PencilLine} disabled={busy} onClick={startEdit}>
-                결과 수정
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
+        {!result && !canManage && (
+          <p className="test-result__empty">
+            {confirmed ? "기관이 시험 결과를 준비하고 있습니다. 등록되면 알림으로 알려 드려요." : "등록된 시험 결과가 없습니다."}
+          </p>
+        )}
 
-      {!result && !canManage && (
-        <p className="request-detail__empty">
-          {confirmed ? "장비 보유 기관이 시험 결과를 준비하고 있습니다. 등록되면 알림으로 알려 드려요." : "등록된 시험 결과가 없습니다."}
-        </p>
-      )}
-
-      {form && (
-        <form
-          className="test-result__form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (formValid && !busy) void saveResult();
-          }}
-        >
-          <FormField
-            id="test-result-summary"
-            label="결과 요약"
-            hint={`${summary.length.toLocaleString("ko-KR")} / ${SUMMARY_MAX.toLocaleString("ko-KR")}자 · 판정, 주요 측정값, 특이사항을 적어 주세요.`}
+        {form && (
+          <form
+            className="test-result__form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (formValid && !busy) void saveResult();
+            }}
           >
-            <textarea
-              id="test-result-summary"
-              required
-              rows={4}
-              maxLength={SUMMARY_MAX}
-              value={form.summary}
-              placeholder="예: 30~1000MHz, 20V/m 복사 내성 시험 전 구간 합격. 오동작 없음."
-              disabled={action.busy}
-              onChange={(e) => update("summary", e.target.value)}
-            />
-          </FormField>
-          <div className="test-result__fields">
-            <FormField id="test-result-no" label="성적서 번호 (선택)">
-              <input
-                id="test-result-no"
-                maxLength={REPORT_NO_MAX}
-                value={form.reportNo}
-                placeholder="예: KTL-2026-EMC-0142"
+            <div className="form-field">
+              <label htmlFor="test-result-summary">
+                결과 요약 <span className="test-result__req">필수</span>
+              </label>
+              <textarea
+                id="test-result-summary"
+                required
+                rows={4}
+                maxLength={SUMMARY_MAX}
+                value={form.summary}
+                placeholder={"예: 30~1000MHz, 20V/m 복사 내성 시험 전 구간 합격.\n오동작·성능 저하 없음. 세부 측정값은 성적서 참조."}
                 disabled={action.busy}
-                onChange={(e) => update("reportNo", e.target.value)}
+                aria-describedby="test-result-summary-hint"
+                onChange={(e) => update("summary", e.target.value)}
               />
-            </FormField>
-            <FormField
-              id="test-result-url"
-              label="성적서 링크 (선택)"
-              hint={urlInvalid ? undefined : "http:// 또는 https:// 주소"}
-            >
-              <input
-                id="test-result-url"
-                type="url"
-                inputMode="url"
-                maxLength={URL_MAX}
-                value={form.reportUrl}
-                placeholder="https://"
-                aria-invalid={urlInvalid || undefined}
-                aria-describedby={urlInvalid ? "test-result-url-error" : undefined}
-                disabled={action.busy}
-                onChange={(e) => update("reportUrl", e.target.value)}
-              />
-              {urlInvalid && (
-                <p id="test-result-url-error" className="test-result__error" role="alert">
-                  http:// 또는 https:// 로 시작하는 주소를 입력해 주세요.
-                </p>
-              )}
-            </FormField>
-          </div>
-          <div className="form-actions">
-            {result && (
-              <Button variant="ghost" disabled={action.busy} onClick={() => setDraft(null)}>
-                취소
-              </Button>
+              <div className="test-result__hint-row" id="test-result-summary-hint">
+                <span>판정, 주요 측정값, 특이사항을 적어 주세요. 저장하면 의뢰 기업에 알림이 갑니다.</span>
+                <span className="test-result__count">
+                  {summary.length.toLocaleString("ko-KR")} / {SUMMARY_MAX.toLocaleString("ko-KR")}
+                </span>
+              </div>
+            </div>
+            <div className="test-result__fields">
+              <FormField id="test-result-no" label="성적서 번호">
+                <input
+                  id="test-result-no"
+                  maxLength={REPORT_NO_MAX}
+                  value={form.reportNo}
+                  placeholder="예: KTL-2026-EMC-0142 (선택)"
+                  disabled={action.busy}
+                  onChange={(e) => update("reportNo", e.target.value)}
+                />
+              </FormField>
+              <FormField id="test-result-url" label="성적서 링크">
+                <input
+                  id="test-result-url"
+                  type="url"
+                  inputMode="url"
+                  maxLength={URL_MAX}
+                  value={form.reportUrl}
+                  placeholder="https://… (선택)"
+                  aria-invalid={urlInvalid || undefined}
+                  aria-describedby={urlInvalid ? "test-result-url-error" : undefined}
+                  disabled={action.busy}
+                  onChange={(e) => update("reportUrl", e.target.value)}
+                />
+              </FormField>
+            </div>
+            {urlInvalid && (
+              <p id="test-result-url-error" className="test-result__error" role="alert">
+                성적서 링크는 http:// 또는 https:// 로 시작해야 합니다.
+              </p>
             )}
-            <Button type="submit" disabled={!formValid || busy}>
-              {action.busy ? "저장 중…" : result ? "수정 내용 저장" : "결과 등록"}
-            </Button>
-          </div>
-        </form>
-      )}
+            <div className="test-result__actions">
+              {result && (
+                <Button variant="ghost" disabled={action.busy} onClick={() => setDraft(null)}>
+                  취소
+                </Button>
+              )}
+              <Button type="submit" disabled={!formValid || busy}>
+                {action.busy ? "저장 중…" : result ? "수정 내용 저장" : "결과 등록"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Block>
 
-      {(canManage || reports.length > 0 || files.error) && (confirmed || completed) && (
-        <div className="test-result__files">
-          <h4>
-            <FileText size={14} aria-hidden="true" />
-            성적서 파일
-            {reports.length > 0 && <small>{reports.length}개</small>}
-          </h4>
+      {showFiles && (
+        <Block
+          step={step(2)}
+          done={reports.length > 0}
+          title="성적서 파일"
+          tag={reports.length > 0 ? `${reports.length}개` : canManage ? "선택" : undefined}
+        >
           {((canManage && files.loading) || files.error) && (
             <ApiState loading={files.loading} error={files.error} onRetry={files.reload} />
           )}
@@ -283,11 +302,13 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
             <ul className="test-result__file-list">
               {reports.map((f) => (
                 <li key={f.id}>
-                  <FileText size={15} aria-hidden="true" />
-                  <span className="test-result__file-name" title={f.fileName}>{f.fileName}</span>
-                  <span className="test-result__file-meta">
-                    {sizeText(f.sizeBytes)}
-                    {f.createdAt && ` · ${formatDate(f.createdAt)}`}
+                  <span className="test-result__file-icon" aria-hidden="true"><FileText size={15} /></span>
+                  <span className="test-result__file-text">
+                    <span className="test-result__file-name" title={f.fileName}>{f.fileName}</span>
+                    <span className="test-result__file-meta">
+                      {sizeText(f.sizeBytes)}
+                      {f.createdAt && ` · ${formatDate(f.createdAt)}`}
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -297,7 +318,7 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
                     disabled={fileAction.busy}
                     onClick={() => void download(f)}
                   >
-                    <Download size={15} />
+                    <Download size={16} />
                   </button>
                   {canManage && (user.role === "ADMIN" || f.uploadedBy?.id === user.id) && (
                     <button
@@ -308,7 +329,7 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
                       disabled={fileAction.busy}
                       onClick={() => remove(f)}
                     >
-                      <Trash2 size={15} />
+                      <Trash2 size={16} />
                     </button>
                   )}
                 </li>
@@ -323,10 +344,10 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
                 disabled={fileAction.busy}
                 onClick={() => picker.current?.click()}
               >
-                <Upload size={16} aria-hidden="true" />
-                <span>
-                  <strong>{fileAction.busy ? "처리 중…" : "성적서 파일 올리기"}</strong>
-                  <small>PDF·한글·워드·엑셀·이미지 · 파일당 20MB</small>
+                <span className="test-result__drop-icon" aria-hidden="true"><Upload size={16} /></span>
+                <span className="test-result__drop-text">
+                  <strong>{fileAction.busy ? "처리 중…" : reports.length ? "성적서 파일 추가" : "성적서 파일 올리기"}</strong>
+                  <small>PDF·한글·워드·엑셀·이미지·zip · 파일당 20MB</small>
                 </span>
               </button>
               <input
@@ -343,35 +364,46 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
           )}
           {fileProblem && <p className="test-result__error" role="alert">{fileProblem}</p>}
           <Feedback action={fileAction} onRetry={files.reload} />
-        </div>
+        </Block>
       )}
 
-      {canManage && confirmed && (
-        <div className={`test-result__complete${result ? " is-ready" : ""}`}>
-          <p>
-            {result
-              ? "결과 등록을 마쳤습니다. 시험을 완료로 바꾸면 의뢰가 마무리됩니다."
-              : "시험 결과를 먼저 등록해야 완료할 수 있습니다."}
-          </p>
-          <Button
-            disabled={!result || busy || refreshing || Boolean(form)}
-            title={!result ? "시험 결과를 먼저 등록해 주세요" : form ? "수정 중인 결과를 먼저 저장해 주세요" : undefined}
-            onClick={() =>
-              action.run(
-                (signal) => requestService.action(request.id, "complete", request.version, {}, signal),
-                "시험 완료 상태로 변경했습니다.",
-              )
-            }
-          >
-            시험 완료 처리
-          </Button>
-        </div>
+      {canManage && (confirmed || completed) && (
+        <Block step={step(3)} done={completed} title="시험 완료">
+          {completed ? (
+            <p className="test-result__done" role="status">
+              <CheckCircle2 size={16} aria-hidden="true" />
+              시험 완료 처리되었습니다{request.closedAt ? ` · ${formatDate(request.closedAt)}` : ""}
+            </p>
+          ) : (
+            <div className={`test-result__complete${result && !form ? " is-ready" : ""}`}>
+              <p>
+                {!result
+                  ? "① 시험 결과를 등록하면 완료 처리할 수 있습니다."
+                  : form
+                    ? "수정 중인 결과를 먼저 저장해 주세요."
+                    : "결과 등록을 마쳤습니다. 완료 처리하면 의뢰가 마무리됩니다."}
+              </p>
+              <Button
+                icon={CheckCircle2}
+                disabled={!result || busy || refreshing || Boolean(form)}
+                onClick={() =>
+                  action.run(
+                    (signal) => requestService.action(request.id, "complete", request.version, {}, signal),
+                    "시험 완료 상태로 변경했습니다.",
+                  )
+                }
+              >
+                시험 완료 처리
+              </Button>
+            </div>
+          )}
+        </Block>
       )}
 
-      {completed && (
+      {!canManage && completed && (
         <p className="test-result__done" role="status">
-          <CheckCircle2 size={15} aria-hidden="true" />
-          시험이 완료되었습니다{request.closedAt ? ` · ${formatDate(request.closedAt)}` : ""}.
+          <CheckCircle2 size={16} aria-hidden="true" />
+          시험이 완료되었습니다{request.closedAt ? ` · ${formatDate(request.closedAt)}` : ""}
         </p>
       )}
 
