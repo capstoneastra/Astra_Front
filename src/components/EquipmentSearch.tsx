@@ -185,8 +185,12 @@ export default function EquipmentSearch({
   const popular = [...(types.data ?? [])].filter((t) => (t.equipmentCount ?? 0) > 0)
     .sort((x, y) => (y.equipmentCount ?? 0) - (x.equipmentCount ?? 0)).slice(0, 8);
   const filtersActive = Boolean(regions.length || institutionId || testType || availabilityFilter || equipmentType || externalOnly || accreditedOnly);
-  const availability: Record<string, [string, string]> = Object.fromEntries(
-    Object.entries(availabilityInfo).map(([code, info]) => [code, [info.label, info.tone]]));
+  // 목록 칩은 짧은 이름만(칸을 넘어 '주요 사양'과 겹치지 않게), 나머지 설명은 칩 아래 작은 글자로 — [칩, 색, 설명]
+  const availability: Record<string, [string, string, string]> = Object.fromEntries(
+    Object.entries(availabilityInfo).map(([code, info]) => {
+      const rest = info.label.startsWith(info.short) ? info.label.slice(info.short.length).replace(/^\s*·\s*/, "") : "";
+      return [code, [info.short, info.tone, rest]];
+    }));
   // 비교 제안: 2대째(이상)를 담은 순간에만 띄움
   const [prompt, setPrompt] = useState(false);
   const [promptHover, setPromptHover] = useState(false);
@@ -316,12 +320,22 @@ export default function EquipmentSearch({
                       : <span className="eq-row__muted" title="시험유형이 연결되지 않은 장비">{(() => { const kind = EQUIPMENT_TYPES.find(([code]) => code === equip.equipmentType)?.[1]; return kind ? `${kind} 장비` : "—"; })()}</span>}
                   </span>
                   <span role="cell" className="eq-row__status">
-                    {status ? <span className={`status-chip status-chip--${status[1]}`}><i aria-hidden="true" />{status[0]}</span> : <span className="status-chip">확인 필요</span>}
+                    {status ? (
+                      <>
+                        <span className={`status-chip status-chip--${status[1]}`}><i aria-hidden="true" />{status[0]}</span>
+                        {status[2] && <small className="eq-row__status-note">{status[2]}</small>}
+                      </>
+                    ) : <span className="status-chip">확인 필요</span>}
                   </span>
                   <span role="cell" className="eq-row__specs">
-                    {equip.specs?.length ? equip.specs.slice(0, 2).map((spec) => (
-                      <span key={spec.key}><small>{specLabel(spec)}</small>{valueText(spec)}</span>
-                    )) : <small className="eq-row__desc eq-row__muted" title={equip.reason || undefined}>{equip.reason || "등록된 사양 없음"}</small>}
+                    {equip.specs?.length ? equip.specs.slice(0, 2).map((spec) => {
+                      const label = specLabel(spec), value = valueText(spec);
+                      return (
+                        <span key={spec.key} className="eq-spec" title={`${label} ${value}`}>
+                          <small>{label}</small><span className="eq-spec__value">{value}</span>
+                        </span>
+                      );
+                    }) : <small className="eq-row__desc eq-row__muted" title={equip.reason || undefined}>{equip.reason || "등록된 사양 없음"}</small>}
                   </span>
                   <span role="cell" className="eq-row__fee">{equip.usage?.feeText ?? equip.feeText ?? "기관 문의"}</span>
                   <span role="cell" className="eq-row__actions">

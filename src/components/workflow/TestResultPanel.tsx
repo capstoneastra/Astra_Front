@@ -296,10 +296,12 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
             {STEPS.map((s, i) => {
               const done = i < step;
               const reachable = i === 0 || (hasResult && !form);
-              // 막대 아래에는 지금 상태만 (등록됨·수정 중·파일 수). 고정 안내(필수·선택·확인 후 완료)는 두지 않음
+              // 막대 아래 작은 안내: 필수 · 선택(올린 파일이 있으면 개수) · 확인 후 완료. 등록 여부는 번호의 체크로 보여 줌
               const note = i === 0
-                ? (hasResult ? (form ? "수정 중" : "등록됨") : null)
-                : i === 1 && reports.length ? `${reports.length}개` : null;
+                ? (hasResult && form ? "수정 중" : "필수")
+                : i === 1
+                  ? (reports.length ? `${reports.length}개` : "선택")
+                  : "확인 후 완료";
               return (
                 <li key={s.label} className={i === step ? "is-current" : done ? "is-done" : undefined} aria-current={i === step ? "step" : undefined}>
                   <button type="button" disabled={!reachable || i === step} onClick={() => go(i)}>
@@ -309,7 +311,7 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
                       </span>
                       {s.label}
                     </span>
-                    {note && <small>{note}</small>}
+                    <small>{note}</small>
                   </button>
                 </li>
               );
