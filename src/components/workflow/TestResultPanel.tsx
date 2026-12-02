@@ -224,17 +224,15 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
     if (file.size > REPORT_MAX) return setFileProblem("파일당 20MB 이하만 올릴 수 있어요.");
     setFileProblem(null);
     setChecked(false);
-    void fileAction.run(
-      (signal) => requestService.attach(request.id, file, "RESULT_REPORT", signal),
-      `성적서 파일(${file.name})을 올렸습니다. 의뢰 기업에 알림이 갔습니다.`,
-    );
+    // 성공 문구는 띄우지 않음 — 올린 파일은 목록에 바로 보임 (실패만 안내)
+    void fileAction.run((signal) => requestService.attach(request.id, file, "RESULT_REPORT", signal));
   };
   const download = (f: RequestAttachment) =>
     void fileAction.run(async (signal) => saveBlob(await requestService.download(f.id, signal), f.fileName));
   const remove = (f: RequestAttachment) => {
     if (!window.confirm(`성적서 파일 "${f.fileName}"을(를) 지울까요?`)) return;
     setChecked(false);
-    void fileAction.run((signal) => requestService.removeAttachment(f.id, signal), "성적서 파일을 지웠습니다.");
+    void fileAction.run((signal) => requestService.removeAttachment(f.id, signal));
   };
   const complete = () =>
     action.run(
@@ -298,11 +296,10 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
             {STEPS.map((s, i) => {
               const done = i < step;
               const reachable = i === 0 || (hasResult && !form);
+              // 막대 아래에는 지금 상태만 (등록됨·수정 중·파일 수). 고정 안내(필수·선택·확인 후 완료)는 두지 않음
               const note = i === 0
-                ? (hasResult ? (form ? "수정 중" : "등록됨") : "필수")
-                : i === 1
-                  ? (reports.length ? `${reports.length}개` : "선택")
-                  : "확인 후 완료";
+                ? (hasResult ? (form ? "수정 중" : "등록됨") : null)
+                : i === 1 && reports.length ? `${reports.length}개` : null;
               return (
                 <li key={s.label} className={i === step ? "is-current" : done ? "is-done" : undefined} aria-current={i === step ? "step" : undefined}>
                   <button type="button" disabled={!reachable || i === step} onClick={() => go(i)}>
@@ -312,7 +309,7 @@ export default function TestResultPanel({ request, canManage, refreshing }: {
                       </span>
                       {s.label}
                     </span>
-                    <small>{note}</small>
+                    {note && <small>{note}</small>}
                   </button>
                 </li>
               );

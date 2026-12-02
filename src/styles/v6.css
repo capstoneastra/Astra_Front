@@ -139,6 +139,11 @@
 .qsearch__item.is-active .qsearch__item-icon { color: var(--cyan); }
 .qsearch__label { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
 .qsearch__label small { color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; }
+/* 긴 장비명·기관명: 이름은 덜 줄이고 소속을 먼저 줄여, 잘릴 때는 … 로 끝나게 */
+.qsearch__label > span, .qsearch__label > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qsearch__label > span { flex: 0 1 auto; }
+.qsearch__label > small { flex: 0 100 auto; }
+.qsearch__empty { margin: 0; padding: 10px 8px 6px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.5; }
 .qsearch__label mark { background: none; color: var(--cyan); font-weight: 700; }
 .qsearch__kind { flex-shrink: 0; padding: 2px 7px; border-radius: 6px; background: var(--surface-sunken); color: var(--text-muted); font-size: 10.5px; font-weight: 600; }
 .qsearch__item--all { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; }
