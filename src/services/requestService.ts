@@ -21,8 +21,16 @@ export interface RequestAttachment {
   fileName: string;
   mimeType?: string;
   sizeBytes: number;
+  uploadedBy?: NamedResource | null;
   createdAt?: string;
   downloadUrl?: string;
+}
+
+/** PUT /test-requests/{id}/result 본문. 빈 성적서 번호·링크는 null 로 보냄 (빈 문자열은 링크 형식 검사에 걸림) */
+export interface RequestResultInput {
+  summary: string;
+  reportNo?: string | null;
+  reportUrl?: string | null;
 }
 
 interface DraftResult {
@@ -52,6 +60,16 @@ export const requestService = {
     invalidateData(`/test-requests/${id}/attachments`);
     return result;
   },
+  attachments: (id: ResourceId, signal?: AbortSignal) =>
+    getData<RequestAttachment[]>(`/test-requests/${id}/attachments`, undefined, signal),
+  /** 첨부 내려받기 — 인증 헤더가 필요해 링크 대신 Blob 으로 받음 */
+  download: async (attachmentId: ResourceId, signal?: AbortSignal) =>
+    (await apiClient.get<Blob>(`/attachments/${attachmentId}/download`, { responseType: "blob", signal, timeout: 120_000 })).data,
+  removeAttachment: (attachmentId: ResourceId, signal?: AbortSignal) =>
+    mutate("DELETE", `/attachments/${attachmentId}`, undefined, signal),
+  /** 시험 결과·성적서 등록(다시 보내면 수정). 일정 확정(CONFIRMED) 뒤 장비 보유 조직만. 의뢰 version 이 올라감 */
+  registerResult: (id: ResourceId, body: RequestResultInput, signal?: AbortSignal) =>
+    mutate<RequestDetail>("PUT", `/test-requests/${id}/result`, body, signal),
   submit: (id: ResourceId, version: number, signal?: AbortSignal) =>
     mutate("POST", `/test-requests/${id}/submit`, { version }, signal),
   action: (id: ResourceId, action: string, version: number, fields: object = {}, signal?: AbortSignal) =>

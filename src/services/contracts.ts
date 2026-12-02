@@ -113,6 +113,20 @@ export interface RequestDetail extends RequestSummary {
   /** 예전 응답: 보완 요청 목록. 지금 서버는 이 대신 열린 보완 요청 하나(openSupplement)를 준다. */
   supplements?: SupplementRequest[];
   openSupplement?: SupplementRequest | null;
+  /** 완료·취소·반려된 시각 */
+  closedAt?: string | null;
+  /** 장비 보유 조직이 등록한 시험 결과 (없으면 null). 결과가 있어야 완료 처리 가능 */
+  result?: RequestResult | null;
+}
+
+/** PUT /test-requests/{id}/result 로 등록한 시험 결과·성적서 정보 */
+export interface RequestResult {
+  summary: string;
+  reportNo?: string | null;
+  reportUrl?: string | null;
+  registeredBy?: NamedResource | null;
+  registeredAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface SupplementRequest {

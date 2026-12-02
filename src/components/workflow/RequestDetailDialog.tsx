@@ -11,6 +11,7 @@ import { Badge, Button, FormField } from "../ui/index";
 import ApiState from "../ui/ApiState";
 import ConditionEditor from "./ConditionEditor";
 import ReservationControls from "./ReservationControls";
+import TestResultPanel from "./TestResultPanel";
 import { Feedback } from "./Feedback";
 import RequestHistory from "./RequestHistory";
 import {
@@ -401,18 +402,8 @@ export default function RequestDetailDialog({ requestId, onClose, initialReserva
           {["SCHEDULING", "CONFIRMED", "COMPLETED"].includes(r.status) && (
             <ReservationControls request={r} initialDate={initialReservationDate} canConfirm={institution} />
           )}
-          {institution && r.status === "CONFIRMED" && (
-            <Button
-              disabled={action.busy}
-              onClick={() =>
-                action.run(
-                  () => requestService.action(r.id, "complete", r.version),
-                  "시험 완료 상태로 변경했습니다.",
-                )
-              }
-            >
-              시험 완료 처리
-            </Button>
+          {["CONFIRMED", "COMPLETED"].includes(r.status) && (
+            <TestResultPanel request={r} canManage={institution} refreshing={query.refreshing} />
           )}
           {company &&
             [

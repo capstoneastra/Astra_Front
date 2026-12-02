@@ -98,7 +98,8 @@ export function createApiClient({
   });
   client.interceptors.response.use(
     (response) => {
-      validateEnvelope(response.data, response.status);
+      // 파일 내려받기(responseType blob 등)는 JSON 봉투가 아니므로 검사하지 않음
+      if (!isBinary(response.config.responseType)) validateEnvelope(response.data, response.status);
       return response;
     },
     async (failure) => {
@@ -106,8 +107,12 @@ export function createApiClient({
       if (axios.isCancel(failure)) throw aborted();
       const status = failure.response?.status ?? 0;
       const timedOut = ["ECONNABORTED", "ETIMEDOUT"].includes(failure.code);
+      // 파일 요청이 실패하면 오류 봉투도 Blob 으로 옴 → JSON 으로 읽어 같은 오류 메시지를 보여 줌
+      const body = failure.response?.data instanceof Blob
+        ? await failure.response.data.text().then(JSON.parse).catch(() => null)
+        : failure.response?.data;
       const error = status
-        ? errorFromEnvelope(failure.response?.data, status)
+        ? errorFromEnvelope(body, status)
         : new ApiError(
             timedOut
               ? "서버 응답 시간이 초과되었습니다. 다시 시도해주세요."
@@ -143,6 +148,8 @@ export function createApiClient({
   );
   return Object.assign(client, { revokeSession });
 }
+
+const isBinary = (type?: string) => type === "blob" || type === "arraybuffer" || type === "stream";
 
 export const apiClient = createApiClient();
 
