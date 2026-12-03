@@ -136,7 +136,8 @@ export default function ReservationControls({ request, initialDate, canConfirm }
           {request.reservations.map((r) => {
             const conflicting = busy.data?.some((interval) => overlaps(r, interval));
             const canRespond = scheduling && ["PROPOSED", "COUNTER_PROPOSED"].includes(r.status);
-            const canCancel = r.status !== "CANCELED" && request.status !== "COMPLETED";
+            // 백엔드는 확정 전 제안(PROPOSED·COUNTER_PROPOSED)만 취소 허용. 확정·취소된 일정은 409
+            const canCancel = ["PROPOSED", "COUNTER_PROPOSED"].includes(r.status);
             const status = reservationStatus[r.status];
             return (
               <li className="reservation-controls__item" key={r.id}>
