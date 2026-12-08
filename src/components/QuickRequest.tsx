@@ -11,22 +11,26 @@ import type { SearchResult } from "../services/catalogService";
 import type { RequirementAnalysis } from "../services/requirementService";
 import { requirementService } from "../services/requirementService";
 import { requestService } from "../services/requestService";
-import type { ConditionRule, MatchRun, RequirementCondition } from "../services/contracts";
+import type { ConditionPreset, ConditionRule, MatchRun, PresetRecommendation, RequirementCondition } from "../services/contracts";
 import { takeQuickPrefill } from "../domain/quickPrefill";
 import { Button, PageHeader } from "./ui";
 import ApiState from "./ui/ApiState";
+import PresetPicker from "./workflow/PresetPicker";
 
 /**
  * AI 간편 의뢰 (v16)
  * 가상 시뮬레이션처럼 위쪽 진행 막대 + 한 번에 한 카드: ① 조건 정하기 → ② 장비 고르기 → ③ 의뢰서 쓰기
  * - ① 문장을 쓰거나 파일을 끌어다 놓으면 GET /search 가 시험유형·조건·지역을 해석해 칸을 채움. 칸은 GET /test-types/{code} 의 conditionRules 로 만듦
+ *     조건 칸 위 '추천 조건'은 같은 응답의 presets. 문장(목적·시료)이 있으면 시험조건을 미리 만들어 POST .../presets/recommend 로 AI 추천을 받고,
+ *     '이 조건 적용'은 칸을 바로 채운 뒤 시험조건이 있으면 POST .../presets/{code}/apply 로 서버에도 넣음
  *     글 파일(txt·csv·md·json·tsv)은 내용을 함께 읽고, 명세 §5 첨부 허용 파일은 ③에서 의뢰서 첨부로 올림
  * - ② POST /requirements → POST /requirements/{id}/match-runs 결과(조건별 충족 여부)로 장비 비교·선택
  * - ③ POST /test-requests/ai-draft 로 초안을 만들고 PUT .../draft 로 기간·담당자를 채운 뒤 POST .../attachments → POST .../submit
  * 오른쪽 '지금까지 정한 것'은 단계와 상관없이 항상 보입니다.
  */
 
-type Values = Record<string, { value?: string; min?: string; max?: string; valueText?: string; ai?: boolean }>;
+/** preset: 프리셋으로 채운 값이면 그 프리셋 이름 (고치면 지워짐) */
+type Values = Record<string, { value?: string; min?: string; max?: string; valueText?: string; ai?: boolean; preset?: string }>;
 type Form = {
   purpose: string; sampleName: string; quantity: string; readyDate: string; start: string; end: string;
   userName: string; userContact: string; accName: string; accContact: string; notes: string;
@@ -174,6 +178,12 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
   const ai = useAction();
   const finder = useAction();
   const writer = useAction();
+  // 조건 프리셋: AI 추천(시험조건이 있어야 부를 수 있음)과 적용
+  const recommender = useAction();
+  const applier = useAction();
+  const [rec, setRec] = useState<(PresetRecommendation & { type: string }) | null>(null);
+  const [appliedPreset, setAppliedPreset] = useState<{ type: string; code: string } | null>(null);
+  const recKey = useRef<string | null>(null);
 
   const types = useApiQuery((signal) => catalogService.testTypes(signal), "test-types");
   const available = (types.data ?? []).filter((t) => (t.equipmentCount ?? 0) > 0);
@@ -189,6 +199,10 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
   const chosen = run?.results.find((r) => r.id === picked) ?? null;
   const attachments = files.filter((f) => f.file && canAttach(f));
   const aiPickedType = read && !read.noType ? typeCode : null;
+  const presets = detail.data?.code === typeCode ? detail.data?.presets ?? [] : [];
+  const recNow = rec?.type === typeCode ? rec : null;
+  const appliedCode = appliedPreset?.type === typeCode ? appliedPreset.code : null;
+  const remaining = required.filter((r) => !filled(r, values[r.conditionKey]));
 
   /** 문장(+글 파일 내용) → GET /search 해석 → 시험 종류·조건 칸 채우기 */
   const fillByAi = (sentence = text, extra = fileText) => {
@@ -198,7 +212,7 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
     void ai.run(async (signal) => {
       const r: SearchResult = await catalogService.search(q.slice(0, 1000), signal);
       const code = r.interpreted.testTypes[0] ?? null;
-      if (code) { setTypeCode(code); setRequirement(null); setRun(null); setPicked(null); }
+      if (code) { setTypeCode(code); setRequirement(null); setRun(null); setPicked(null); setAppliedPreset(null); }
       const next: Values = {};
       for (const c of r.interpreted.conditions ?? []) {
         next[c.key] = { ai: true, value: c.value != null ? String(c.value) : undefined, min: c.min != null ? String(c.min) : undefined,
@@ -252,24 +266,83 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
   const removeFile = (name: string) => { setFiles((list) => list.filter((f) => f.name !== name)); setFileNote(null); };
 
   const setValue = (key: string, patch: Partial<Values[string]>) => {
-    setValues((v) => ({ ...v, [key]: { ...v[key], ...patch, ai: false } }));
+    setValues((v) => ({ ...v, [key]: { ...v[key], ...patch, ai: false, preset: undefined } }));
     setFieldError(null); setRun(null); setPicked(null);
   };
   const pickType = (code: string) => {
     if (code === typeCode) return;
-    setTypeCode(code); setValues({}); setRead(null); setRequirement(null); setRun(null); setPicked(null); setShowInstitutions(false);
+    setTypeCode(code); setValues({}); setRead(null); setRequirement(null); setRun(null); setPicked(null); setShowInstitutions(false); setAppliedPreset(null);
   };
   const resetAll = () => {
     setText(""); setFiles([]); setFileNote(null); setTypeCode(null); setValues({}); setRead(null); setRequirement(null); setRun(null);
     setPicked(null); setDraft(null); setDone(null); setStep(0); setFieldError(null); setFormError(null);
+    setRec(null); setAppliedPreset(null); recKey.current = null;
   };
 
   const conditions = (): RequirementCondition[] => rules.filter((r) => filled(r, values[r.conditionKey])).map((r) => {
     const v = values[r.conditionKey];
-    const base = { key: r.conditionKey, label: r.label, unit: r.unit ?? null, status: "CONFIRMED", source: v.ai ? "AI_EXTRACTED" : "USER" };
+    const base = { key: r.conditionKey, label: r.label, unit: r.unit ?? null, status: "CONFIRMED", source: v.ai ? "AI_EXTRACTED" : "USER",
+      ...(v.preset ? { note: `프리셋: ${v.preset}` } : {}) };
     return r.valueType === "RANGE" ? { ...base, min: Number(v.min), max: Number(v.max) }
       : r.valueType === "NUMBER" ? { ...base, value: Number(v.value) } : { ...base, valueText: v.valueText?.trim() };
   });
+
+  /**
+   * 조건 프리셋 AI 추천. 추천 API 는 시험조건(requirement)이 있어야 해서, 프리셋이 있는 시험이고
+   * AI가 참고할 목적·시료명이 있을 때만 시험조건을 미리 만들어 둡니다(이후 '맞는 장비 찾기'는 같은 시험조건을 PUT 으로 이어 씀).
+   * 목적·시료명이 없으면 서버도 첫 번째 프리셋을 줄 뿐이라 부르지 않고, 카드가 첫 번째 프리셋을 '가장 일반적인 조건'으로 보여 줍니다.
+   */
+  useEffect(() => {
+    if (step !== 0 || !typeCode || !presets.length || recommender.busy) return;
+    const context = form.purpose.trim() || form.sampleName.trim();
+    if (!context) return;
+    const key = `${typeCode}|${context}`;
+    if (recKey.current === key) return;
+    recKey.current = key;
+    const code = typeCode;
+    void recommender.run(async (signal) => {
+      let id = requirement?.type === code ? requirement.id : undefined;
+      if (!id) {
+        const title = `${typeName ?? "시험"} 의뢰${form.sampleName ? ` · ${form.sampleName}` : ""}`;
+        id = (await requirementService.create({ testTypeCode: code, title, purpose: form.purpose, sampleName: form.sampleName, conditions: conditions() }, signal)).id;
+        const made = id;
+        setRequirement((cur) => cur ?? { id: made, key: "", type: code });
+      }
+      const result = await requirementService.recommendPreset(id, signal);
+      setRec({ ...result, type: code });
+    });
+    // conditions·requirement 는 만들 때 한 번만 쓰므로 의존성에서 뺌 (바뀔 때마다 다시 추천하지 않게)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, typeCode, presets.length, recommender.busy, form.purpose, form.sampleName]);
+
+  /** 프리셋 적용: 칸을 바로 채우고(직접 입력을 기다리게 하지 않음), 시험조건이 있으면 서버에도 적용 */
+  const applyPreset = (preset: ConditionPreset) => {
+    if (!typeCode) return;
+    const keys = new Set(rules.map((r) => r.conditionKey));
+    setValues((v) => {
+      const next = { ...v };
+      for (const c of preset.conditions) {
+        if (!keys.has(c.key)) continue;
+        next[c.key] = {
+          preset: preset.name,
+          value: c.value != null ? String(c.value) : undefined,
+          min: c.min != null ? String(c.min) : undefined,
+          max: c.max != null ? String(c.max) : undefined,
+          valueText: c.valueText ?? undefined,
+        };
+      }
+      return next;
+    });
+    setAppliedPreset({ type: typeCode, code: preset.code });
+    setFieldError(null); setRun(null); setPicked(null);
+    if (requirement?.type === typeCode) {
+      const id = requirement.id;
+      void applier.run((signal) => requirementService.applyPreset(id, preset.code, signal));
+    }
+    // 남은 필수 칸(예: 시료 질량)으로 바로 옮겨 줌
+    const next = required.find((r) => !preset.conditions.some((c) => c.key === r.conditionKey) && !filled(r, values[r.conditionKey]));
+    if (next) window.setTimeout(() => document.getElementById(`qr-${next.conditionKey}`)?.focus(), 0);
+  };
 
   /** ① → ② : 시험조건 저장 후 매칭 실행 */
   const findEquipment = (force = false) => {
@@ -494,16 +567,35 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
                       ))}</tbody>
                     </table>
                   )}
+                  {presets.length > 0 && (
+                    <PresetPicker
+                      key={`${typeCode}:${recNow?.presetCode ?? ""}`}
+                      presets={presets}
+                      recommendedCode={recNow?.presetCode}
+                      reason={recNow?.reason}
+                      aiRecommended={recNow?.aiRecommended}
+                      recommending={recommender.busy}
+                      recommendError={recommender.error ? "AI 추천을 받지 못했어요. 아래 조건 중에서 골라도 돼요." : null}
+                      appliedCode={appliedCode}
+                      applying={applier.busy}
+                      applyError={applier.error ? "칸에는 채웠지만 서버에 바로 저장하지 못했어요. '맞는 장비 찾기'를 누르면 함께 저장돼요." : null}
+                      remaining={remaining.map((r) => r.label)}
+                      onApply={applyPreset}
+                    />
+                  )}
                   <div className="qr-fields">
                     {rules.map((r) => {
                       const v = values[r.conditionKey] ?? {};
                       const id = `qr-${r.conditionKey}`;
+                      const todo = !!appliedCode && r.isRequired && !filled(r, v);
                       return (
-                        <div key={r.conditionKey} className={`qr-field${v.ai && filled(r, v) ? " is-ai" : ""}${r.valueType === "RANGE" ? " is-range" : ""}${gap?.missing.some((m) => m.key === r.conditionKey) && !filled(r, v) ? " is-missing" : ""}`}>
+                        <div key={r.conditionKey} className={`qr-field${v.ai && filled(r, v) ? " is-ai" : ""}${v.preset && filled(r, v) ? " is-preset" : ""}${todo ? " is-todo" : ""}${r.valueType === "RANGE" ? " is-range" : ""}${gap?.missing.some((m) => m.key === r.conditionKey) && !filled(r, v) ? " is-missing" : ""}`}>
                           <label htmlFor={id} className="qr-field__label">
                             <b>{r.label}{r.isRequired && <i aria-label="필수"> *</i>}</b>
                             {!r.isRequired && <small>시험기관이 확인</small>}
                             {v.ai && filled(r, v) && <small className="qr-field__ai">AI가 채움</small>}
+                            {v.preset && filled(r, v) && <small className="qr-field__preset">추천 조건</small>}
+                            {todo && <small className="qr-field__todo">직접 입력</small>}
                           </label>
                           <span className="qr-field__control">
                             {r.conditionKey === "accredited_required" ? (

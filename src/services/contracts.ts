@@ -156,8 +156,43 @@ export interface ConditionRule {
   specKey?: string | null;
 }
 
+/** 조건 프리셋의 조건 하나. 키·단위는 conditionRules 와 같고 value / min·max / valueText 중 하나만 채워짐 */
+export interface PresetCondition {
+  key: string;
+  label: string;
+  value?: number | null;
+  min?: number | null;
+  max?: number | null;
+  valueText?: string | null;
+  unit?: string | null;
+}
+
+/** 시험 조건 프리셋 (백엔드 V25) — 처음 의뢰하는 사람이 고르는 조건 묶음. 시료 질량처럼 시료마다 다른 값은 없음 */
+export interface ConditionPreset {
+  code: string;
+  name: string;
+  description?: string | null;
+  standardRef?: string | null;
+  conditions: PresetCondition[];
+}
+
+/** POST /requirements/{id}/presets/recommend — 시험조건은 바꾸지 않음 */
+export interface PresetRecommendation {
+  requirementId: number;
+  testTypeCode: string;
+  /** 프리셋이 없는 시험유형이면 null */
+  presetCode: string | null;
+  presetName: string | null;
+  reason?: string | null;
+  /** false: AI를 못 썼거나 제목·목적·시료명이 비어 첫 번째 프리셋을 제안한 것 ('AI 추천'으로 표시하지 않음) */
+  aiRecommended: boolean;
+  presets: ConditionPreset[];
+}
+
 export interface TestTypeDetail extends TestType {
   conditionRules: ConditionRule[];
+  /** 조건 프리셋 (표시 순서, 첫 번째가 가장 일반적). 없는 시험유형은 빈 배열 */
+  presets?: ConditionPreset[];
   institutions: (NamedResource & {
     region?: string | null;
     equipmentCount: number;

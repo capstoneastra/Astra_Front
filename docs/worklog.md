@@ -66,6 +66,18 @@ ASTRA 프론트엔드에서 Junsu가 작업한 내용을 날짜별로 정리했�
   - 장비 등록 문장 자동 인식에 새 시험유형(가공·적층제조·성형/열처리·초음파 비파괴검사·질량특성 등) 추가
   - 수정 파일: `services/contracts.ts`, `services/requirementService.ts`, `services/equipmentService.ts`, `components/Matching.tsx`, `components/QuickRequest.tsx`, `domain/equipmentDraft.ts`, `App.tsx`, `styles/quick-request.css`
 
+## 2026-12-08 · 시험 조건 프리셋(AI 추천) 연결 (백엔드 V25)
+
+- `feat: AI 간편 의뢰·시험조건 확인 화면에 추천 조건(프리셋) 카드 추가` (아직 커밋 전)
+  - 조건 칸 바로 위에 '추천 조건' 카드: 추천 프리셋 이름·이유·참고 규격·채워질 값, 다른 프리셋은 칩으로 골라 보기, "이 조건 적용"
+  - 프리셋 목록은 `GET /test-types/{code}`의 `presets`. 비어 있으면 카드 숨김 (지금은 진동시험만 5개)
+  - AI 간편 의뢰: 시험조건(requirement)이 '맞는 장비 찾기' 때 만들어져서, 문장에서 목적·시료명을 읽었을 때만 시험조건을 미리 만들고 `POST /requirements/{id}/presets/recommend` 호출 (이후 장비 찾기는 같은 시험조건을 PUT으로 이어 씀). 목적·시료명이 없으면 첫 번째 프리셋을 '가장 일반적인 조건'으로 보여 줌
+  - 적용은 칸을 바로 채우고(값은 고칠 수 있음, 고치면 프리셋 표시가 지워짐), 시험조건이 있으면 `POST .../presets/{code}/apply`도 호출. 저장할 때 `note: "프리셋: 이름"` 유지
+  - 적용 뒤 남은 필수 칸(시료 질량·고정구 질량)을 "직접 입력"으로 강조하고 첫 칸으로 커서 이동
+  - 시험조건 확인·보완(`RequirementWorkbench`, 자동 추진 보완 필요·조건 매칭 화면)에도 같은 카드. 적용은 서버 응답의 프리셋 키만 화면에 반영
+  - 추천 실패·적용 실패는 카드 안 작은 안내로만 표시하고 직접 입력은 막지 않음
+  - 수정 파일: `services/contracts.ts`, `services/requirementService.ts`, `components/QuickRequest.tsx`, `components/workflow/RequirementWorkbench.tsx`, `components/workflow/PresetPicker.tsx`(새 파일), `styles/quick-request.css`
+
 ## 남은 일
 
 - DB에 남아 있는 "작성 중" 의뢰 9건 처리 방법 결정 (그대로 두기 / 취소 / 백엔드에 삭제 API 요청)

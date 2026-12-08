@@ -148,6 +148,44 @@
 .qr-field__tilde { color: var(--text-muted); }
 .qr-field__unit { flex-shrink: 0; min-width: 28px; color: var(--text-muted); font-size: var(--fs-xs); }
 .qr-field.is-ai .qr-field__control input { border-color: color-mix(in srgb, var(--violet) 50%, var(--border-strong)); background: color-mix(in srgb, var(--violet) 6%, var(--surface-sunken)); }
+/* 추천 조건(프리셋)으로 채운 칸, 적용 뒤 직접 넣어야 하는 필수 칸 */
+.qr-field.is-preset .qr-field__control input { border-color: color-mix(in srgb, var(--cyan) 45%, var(--border-strong)); background: color-mix(in srgb, var(--cyan) 6%, var(--surface-sunken)); }
+.qr-field__label small.qr-field__preset { color: var(--cyan); font-weight: 600; }
+.qr-field.is-todo .qr-field__control input { border-color: var(--cyan); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cyan) 22%, transparent); }
+.qr-field__label small.qr-field__todo { color: var(--cyan); font-weight: 700; }
+
+/* 추천 조건 카드 (workflow/PresetPicker — AI 간편 의뢰·시험조건 확인 화면 공용) */
+.preset-card { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--accent-border); background: color-mix(in srgb, var(--cyan) 5%, var(--surface)); animation: v6-rise .25s var(--ease-soft) both; }
+.preset-card__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.preset-card__head strong { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 700; }
+.preset-card__head strong svg { color: var(--cyan); }
+.preset-card__head small { color: var(--text-muted); font-size: var(--fs-xs); }
+.preset-card__body { display: grid; gap: 6px; }
+.preset-card__title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.preset-card__title b { font-size: var(--fs-md); font-weight: 700; }
+.preset-badge { padding: 1px 8px; border-radius: 99px; background: var(--surface-raised); color: var(--text-secondary); font-size: 10.5px; font-weight: 700; }
+.preset-badge.is-ai { background: color-mix(in srgb, var(--violet) 14%, transparent); color: var(--violet); }
+.preset-card__reason { margin: 0; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--violet) 8%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: 1.5; }
+.preset-card__desc { margin: 0; color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.5; }
+.preset-card__ref { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--text-muted); font-size: var(--fs-xs); }
+.preset-card__values { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.preset-card__values li { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-xs); }
+.preset-card__values span { color: var(--text-muted); }
+.preset-card__values b { font-variant-numeric: tabular-nums; font-weight: 650; }
+.preset-card__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset-card__chips button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 11px; border-radius: 99px; border: 1px solid var(--border-strong); background: transparent; color: var(--text-secondary); font-size: var(--fs-xs); }
+.preset-card__chips button:hover { border-color: var(--accent-border); color: var(--text); }
+.preset-card__chips button[aria-checked="true"] { border-color: var(--cyan); background: var(--accent-background); color: var(--text); font-weight: 600; }
+.preset-card__chips i { font-style: normal; font-size: 10px; font-weight: 700; color: var(--violet); }
+.preset-card__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.preset-card__hint { flex: 1; min-width: 180px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.5; }
+.preset-card__hint.is-todo { color: var(--text); }
+.preset-card__hint b { color: var(--cyan); }
+.preset-card__apply { flex-shrink: 0; height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--cyan); color: var(--primary-ink); font-size: var(--fs-sm); font-weight: 700; transition: background .2s, opacity .2s; }
+.preset-card__apply:hover:not(:disabled) { background: var(--primary-hover); }
+.preset-card__apply:disabled { opacity: .6; }
+.preset-card__error { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--tone-warn); font-size: var(--fs-xs); line-height: 1.5; }
+.preset-card__error svg { flex-shrink: 0; margin-top: 2px; }
 
 /* ② 장비 비교·선택 */
 .qr-matches { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

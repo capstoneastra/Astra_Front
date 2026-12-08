@@ -1,5 +1,5 @@
 import { getData, postData, mutate } from "./http";
-import type { MatchRun, Requirement, RequirementCondition, ResourceId } from "./contracts";
+import type { MatchRun, PresetRecommendation, Requirement, RequirementCondition, ResourceId } from "./contracts";
 
 /** POST /requirements/{id}/analyze — 매칭 전에 빠진 조건을 먼저 안내할 때 쓴다 */
 export interface RequirementAnalysis {
@@ -19,6 +19,12 @@ export const requirementService = {
     mutate<Requirement>("PUT", `/requirements/${id}/conditions`, { conditions }, signal),
   analyze: (id: ResourceId, signal?: AbortSignal) =>
     postData<RequirementAnalysis>(`/requirements/${id}/analyze`, {}, signal),
+  /** AI 조건 프리셋 추천 — 시험조건은 바꾸지 않음. AI를 못 쓰면 첫 번째 프리셋을 aiRecommended=false 로 줌 */
+  recommendPreset: (id: ResourceId, signal?: AbortSignal) =>
+    postData<PresetRecommendation>(`/requirements/${id}/presets/recommend`, {}, signal),
+  /** 프리셋 적용 — 프리셋에 있는 조건 키만 덮어씀 (DRAFT·본인 것만) */
+  applyPreset: (id: ResourceId, presetCode: string, signal?: AbortSignal) =>
+    mutate<Requirement>("POST", `/requirements/${id}/presets/${encodeURIComponent(presetCode)}/apply`, {}, signal),
   confirm: (id: ResourceId, signal?: AbortSignal) =>
     mutate<Requirement>("POST", `/requirements/${id}/confirm`, {}, signal),
   match: (id: ResourceId, options: { limit?: number; region?: string } = {}, signal?: AbortSignal) =>
