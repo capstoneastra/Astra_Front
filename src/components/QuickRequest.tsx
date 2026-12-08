@@ -16,6 +16,7 @@ import { takeQuickPrefill } from "../domain/quickPrefill";
 import { Button, PageHeader } from "./ui";
 import ApiState from "./ui/ApiState";
 import PresetPicker from "./workflow/PresetPicker";
+import { formatConditionValue, needsScaledHint, unknownOption } from "../domain/conditionValue";
 
 /**
  * AI 간편 의뢰 (v16)
@@ -29,8 +30,8 @@ import PresetPicker from "./workflow/PresetPicker";
  * 오른쪽 '지금까지 정한 것'은 단계와 상관없이 항상 보입니다.
  */
 
-/** preset: 프리셋으로 채운 값이면 그 프리셋 이름 (고치면 지워짐) */
-type Values = Record<string, { value?: string; min?: string; max?: string; valueText?: string; ai?: boolean; preset?: string }>;
+/** preset: 프리셋으로 채운 값이면 그 프리셋 이름 (고치면 지워짐) · unknown: '모름'을 고름 (값 없이 MISSING + note 로 저장) */
+type Values = Record<string, { value?: string; min?: string; max?: string; valueText?: string; ai?: boolean; preset?: string; unknown?: boolean }>;
 type Form = {
   purpose: string; sampleName: string; quantity: string; readyDate: string; start: string; end: string;
   userName: string; userContact: string; accName: string; accContact: string; notes: string;
@@ -72,9 +73,13 @@ const won = (v?: number | null) => (v == null ? null : `${v.toLocaleString("ko-K
 const isNum = (v?: string) => v != null && v.trim() !== "" && Number.isFinite(Number(v));
 const filled = (rule: ConditionRule, v?: Values[string]) =>
   !!v && (rule.valueType === "RANGE" ? isNum(v.min) && isNum(v.max) : rule.valueType === "NUMBER" ? isNum(v.value) : !!v.valueText?.trim());
+/** 칸 값 한 줄 — 큰 Hz 는 kHz·MHz·GHz 로, 작은 소수는 자르지 않음 */
 const showValue = (rule: ConditionRule, v?: Values[string]) =>
-  !v ? "" : rule.valueType === "RANGE" ? `${Number(v.min).toLocaleString("ko-KR")}~${Number(v.max).toLocaleString("ko-KR")} ${rule.unit ?? ""}`
-    : rule.valueType === "NUMBER" ? `${Number(v.value).toLocaleString("ko-KR")} ${rule.unit ?? ""}` : v.valueText ?? "";
+  !v ? "" : v.unknown ? (unknownOption(rule)?.label ?? "모름")
+    : formatConditionValue(rule.valueType === "RANGE" ? { min: Number(v.min), max: Number(v.max), unit: rule.unit }
+      : rule.valueType === "NUMBER" ? { value: Number(v.value), unit: rule.unit } : { valueText: v.valueText });
+/** 오른쪽 요약·저장에 넣을 칸: 값이 있거나 '모름'을 고른 칸 */
+const decided = (rule: ConditionRule, v?: Values[string]) => filled(rule, v) || (!!v?.unknown && !!unknownOption(rule));
 const TIPS: Record<string, string> = {
   VIBRATION: "시료를 고정하는 방법(지그·고정구)",
   SHOCK: "충격 방향과 횟수(축별)",
@@ -266,7 +271,12 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
   const removeFile = (name: string) => { setFiles((list) => list.filter((f) => f.name !== name)); setFileNote(null); };
 
   const setValue = (key: string, patch: Partial<Values[string]>) => {
-    setValues((v) => ({ ...v, [key]: { ...v[key], ...patch, ai: false, preset: undefined } }));
+    setValues((v) => ({ ...v, [key]: { ...v[key], ...patch, ai: false, preset: undefined, unknown: false } }));
+    setFieldError(null); setRun(null); setPicked(null);
+  };
+  /** '모름' 체크: 값을 지우고 MISSING + note 로 저장하게 함, 풀면 빈 칸으로 */
+  const setUnknown = (key: string, on: boolean) => {
+    setValues((v) => ({ ...v, [key]: on ? { unknown: true } : {} }));
     setFieldError(null); setRun(null); setPicked(null);
   };
   const pickType = (code: string) => {
@@ -279,8 +289,11 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
     setRec(null); setAppliedPreset(null); recKey.current = null;
   };
 
-  const conditions = (): RequirementCondition[] => rules.filter((r) => filled(r, values[r.conditionKey])).map((r) => {
+  const conditions = (): RequirementCondition[] => rules.filter((r) => decided(r, values[r.conditionKey])).map((r) => {
     const v = values[r.conditionKey];
+    const unknown = unknownOption(r);
+    if (v.unknown && unknown && !filled(r, v))
+      return { key: r.conditionKey, label: r.label, unit: r.unit ?? null, status: "MISSING", source: "USER", note: unknown.note };
     const base = { key: r.conditionKey, label: r.label, unit: r.unit ?? null, status: "CONFIRMED", source: v.ai ? "AI_EXTRACTED" : "USER",
       ...(v.preset ? { note: `프리셋: ${v.preset}` } : {}) };
     return r.valueType === "RANGE" ? { ...base, min: Number(v.min), max: Number(v.max) }
@@ -579,7 +592,7 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
                       appliedCode={appliedCode}
                       applying={applier.busy}
                       applyError={applier.error ? "칸에는 채웠지만 서버에 바로 저장하지 못했어요. '맞는 장비 찾기'를 누르면 함께 저장돼요." : null}
-                      remaining={remaining.map((r) => r.label)}
+                      remaining={remaining.map((r) => ({ key: r.conditionKey, label: r.label }))}
                       onApply={applyPreset}
                     />
                   )}
@@ -588,6 +601,9 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
                       const v = values[r.conditionKey] ?? {};
                       const id = `qr-${r.conditionKey}`;
                       const todo = !!appliedCode && r.isRequired && !filled(r, v);
+                      // 지금은 NUMBER 칸만 '모름' 선택지를 둠 (fixture_mass)
+                      const unknown = r.valueType === "NUMBER" ? unknownOption(r) : null;
+                      const scaled = r.valueType !== "TEXT" && needsScaledHint({ unit: r.unit, value: Number(v.value) || null, min: Number(v.min) || null, max: Number(v.max) || null });
                       return (
                         <div key={r.conditionKey} className={`qr-field${v.ai && filled(r, v) ? " is-ai" : ""}${v.preset && filled(r, v) ? " is-preset" : ""}${todo ? " is-todo" : ""}${r.valueType === "RANGE" ? " is-range" : ""}${gap?.missing.some((m) => m.key === r.conditionKey) && !filled(r, v) ? " is-missing" : ""}`}>
                           <label htmlFor={id} className="qr-field__label">
@@ -609,12 +625,27 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
                                 <input inputMode="decimal" value={v.max ?? ""} aria-label={`${r.label} 끝`} onChange={(e) => setValue(r.conditionKey, { max: e.target.value })} />
                               </>
                             ) : r.valueType === "NUMBER" ? (
-                              <input id={id} inputMode="decimal" value={v.value ?? ""} onChange={(e) => setValue(r.conditionKey, { value: e.target.value })} />
+                              <input id={id} inputMode="decimal" value={v.value ?? ""} disabled={!!v.unknown && !!unknown}
+                                placeholder={v.unknown && unknown ? "시험기관이 정해요" : ""} onChange={(e) => setValue(r.conditionKey, { value: e.target.value })} />
                             ) : (
                               <input id={id} value={v.valueText ?? ""} placeholder={r.conditionKey === "excitation_axis" ? "예: X·Y·Z 3축" : ""} onChange={(e) => setValue(r.conditionKey, { valueText: e.target.value })} />
                             )}
                             <small className="qr-field__unit">{r.unit ?? ""}</small>
                           </span>
+                          {(unknown || (scaled && filled(r, v))) && (
+                            <span className="qr-field__extra">
+                              {scaled && filled(r, v) && <small className="qr-field__scaled">= {showValue(r, v)}</small>}
+                              {unknown && (
+                                <>
+                                  <label className="qr-field__unknown">
+                                    <input type="checkbox" checked={!!v.unknown} onChange={(e) => setUnknown(r.conditionKey, e.target.checked)} />
+                                    {unknown.label}
+                                  </label>
+                                  <small>{unknown.hint}</small>
+                                </>
+                              )}
+                            </span>
+                          )}
                         </div>
                       );
                     })}
@@ -745,8 +776,8 @@ export default function QuickRequest({ setActiveMenu }: { setActiveMenu: (menu: 
           <h2>지금까지 정한 것</h2>
           <dl>
             <div><dt>시험</dt><dd>{typeName ?? <span className="is-empty">아직 정하지 않음</span>}</dd></div>
-            <div><dt>조건</dt><dd>{rules.some((r) => filled(r, values[r.conditionKey]))
-              ? <ul>{rules.filter((r) => filled(r, values[r.conditionKey])).map((r) => <li key={r.conditionKey}>{r.label} <b>{showValue(r, values[r.conditionKey])}</b></li>)}</ul>
+            <div><dt>조건</dt><dd>{rules.some((r) => decided(r, values[r.conditionKey]))
+              ? <ul>{rules.filter((r) => decided(r, values[r.conditionKey])).map((r) => <li key={r.conditionKey}>{r.label} <b>{showValue(r, values[r.conditionKey])}</b></li>)}</ul>
               : <span className="is-empty">아직 없음</span>}</dd></div>
             <div><dt>장비</dt><dd>{chosen ? <>{chosen.equipment.name}<small>{chosen.equipment.institutionName}</small></> : <span className="is-empty">아직 고르지 않음</span>}</dd></div>
             <div><dt>예상</dt><dd>{chosen?.equipment.feeText ? <>{chosen.equipment.feeText}<small>장비 이용료 기준 · 최종 금액은 기관이 안내</small></>

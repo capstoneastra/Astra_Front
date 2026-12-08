@@ -1,4 +1,5 @@
 import { FormField } from "../ui/index";
+import { formatConditionValue, isUnknownCondition, needsScaledHint, unknownOption } from "../../domain/conditionValue";
 export default function ConditionEditor({
   rules,
   conditions,
@@ -14,6 +15,8 @@ export default function ConditionEditor({
       status: "MISSING",
     };
     const next = { ...previous, ...patch, source: "USER" };
+    // 값을 넣으면 '모름' 메모는 지움
+    if (isUnknownCondition(previous) && !Object.hasOwn(patch, "note") && !Object.hasOwn(patch, "status")) next.note = null;
     if (!Object.hasOwn(patch, "status")) {
       const complete =
         rule.valueType === "RANGE"
@@ -32,7 +35,11 @@ export default function ConditionEditor({
         const c = conditions.find((c) => c.key === rule.conditionKey) ?? {
             status: "MISSING",
           },
-          id = `${idPrefix}condition-${rule.conditionKey}`;
+          id = `${idPrefix}condition-${rule.conditionKey}`,
+          // '모름' 선택지 (V26 fixture_mass: 값 없이 status=MISSING + note 로 저장)
+          unknown = rule.valueType === "NUMBER" ? unknownOption(rule) : null,
+          isUnknown = !!unknown && isUnknownCondition(c),
+          scaled = rule.valueType !== "TEXT" && needsScaledHint({ ...c, unit: rule.unit }) ? formatConditionValue({ ...c, unit: rule.unit }) : null;
         return (
           <div className="form-field form-field--full" key={rule.conditionKey}>
             <div className="form-section-heading">
@@ -64,7 +71,7 @@ export default function ConditionEditor({
                       }
                     />
                   </FormField>
-                  <FormField id={`${id}-max`} label="최댓값">
+                  <FormField id={`${id}-max`} label="최댓값" hint={scaled ? `= ${scaled}` : undefined}>
                     <input
                       id={`${id}-max`}
                       type="number"
@@ -78,7 +85,7 @@ export default function ConditionEditor({
                   </FormField>
                 </>
               ) : (
-                <FormField id={id} label="요구 조건">
+                <FormField id={id} label="요구 조건" hint={scaled ? `= ${scaled}` : undefined}>
                   <input
                     id={id}
                     type={rule.valueType === "TEXT" ? "text" : "number"}
@@ -88,7 +95,8 @@ export default function ConditionEditor({
                         ? (c.valueText ?? "")
                         : (c.value ?? "")
                     }
-                    disabled={disabled}
+                    placeholder={isUnknown ? "시험기관이 정해요" : undefined}
+                    disabled={disabled || isUnknown}
                     onChange={(e) =>
                       update(
                         rule,
@@ -99,6 +107,27 @@ export default function ConditionEditor({
                     }
                   />
                 </FormField>
+              )}
+              {unknown && (
+                <div className="form-field form-field--full">
+                  <label className="condition-unknown">
+                    <input
+                      type="checkbox"
+                      checked={isUnknown}
+                      disabled={disabled}
+                      onChange={(e) =>
+                        update(
+                          rule,
+                          e.target.checked
+                            ? { value: null, status: "MISSING", note: unknown.note }
+                            : { status: "MISSING", note: null },
+                        )
+                      }
+                    />
+                    {unknown.label}
+                  </label>
+                  <p className="field-hint">{unknown.hint}</p>
+                </div>
               )}
               <FormField id={`${id}-status`} label="확인 상태">
                 <select

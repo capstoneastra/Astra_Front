@@ -103,7 +103,7 @@ export default function RequirementWorkbench({
       const c = conditions.find((x) => x.key === r.conditionKey);
       return !c || (r.valueType === "RANGE" ? c.min == null || c.max == null : r.valueType === "TEXT" ? !c.valueText?.trim() : c.value == null);
     })
-    .map((r) => r.label);
+    .map((r) => ({ key: r.conditionKey, label: r.label }));
   return (
     <Panel
       title="시험조건 확인·보완"

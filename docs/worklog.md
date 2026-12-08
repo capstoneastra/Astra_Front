@@ -78,6 +78,17 @@ ASTRA 프론트엔드에서 Junsu가 작업한 내용을 날짜별로 정리했�
   - 추천 실패·적용 실패는 카드 안 작은 안내로만 표시하고 직접 입력은 막지 않음
   - 수정 파일: `services/contracts.ts`, `services/requirementService.ts`, `components/QuickRequest.tsx`, `components/workflow/RequirementWorkbench.tsx`, `components/workflow/PresetPicker.tsx`(새 파일), `styles/quick-request.css`
 
+## 2026-12-08 · 고정구 질량 '모름' 선택, 프리셋 카드 20개 시험유형 대응 (백엔드 V26)
+
+- `feat: 고정구 질량 '모름 · 기관 고정구 사용' 선택 추가, 추천 조건 카드 값 표시를 모든 시험유형에 맞춤` (아직 커밋 전)
+  - 선택 조건(isRequired=false) 중 '모름'을 둘 수 있는 키를 `domain/conditionValue.ts`의 `UNKNOWN_OPTIONS`에 모음 (지금은 fixture_mass)
+  - 체크하면 숫자 칸을 비우고 막은 뒤 `{ status: "MISSING", note: "모름 · 기관 고정구 사용" }`로 저장, 풀면 다시 입력. 서버가 아직 필수로 주면(V26 배포 전) 체크 칸은 숨김
+  - AI 간편 의뢰 조건 칸과 `ConditionEditor`(시험조건 확인·보완, 의뢰서 조건 수정)에 적용. 불러온 조건이 MISSING + 그 메모면 체크된 채로 보임
+  - 조건 값 표시 공통 함수: 큰 Hz는 kHz·MHz·GHz로(76000000000~81000000000 Hz → 76~81 GHz), 0.0001 같은 소수가 0으로 잘리던 문제 수정
+  - 입력 칸에 큰 Hz가 있으면 아래에 "= 76~81 GHz"처럼 환산 값 표시
+  - 추천 조건 카드: "적용하면 X만 직접 넣으면 돼요" / "이제 X만 넣으면 돼요"를 conditionRules의 isRequired로 계산 (진동 고정 문구 삭제), 크기 키(sample_size_x 등)가 있으면 '크기 등급이라 실제 크기로 고쳐 주세요' 안내
+  - 수정 파일: `domain/conditionValue.ts`(새 파일), `components/QuickRequest.tsx`, `components/workflow/ConditionEditor.tsx`, `components/workflow/PresetPicker.tsx`, `components/workflow/RequirementWorkbench.tsx`, `styles/quick-request.css`
+
 ## 남은 일
 
 - DB에 남아 있는 "작성 중" 의뢰 9건 처리 방법 결정 (그대로 두기 / 취소 / 백엔드에 삭제 API 요청)

@@ -1,14 +1,7 @@
 import { useState } from "react";
 import { BookOpen, Check, CircleAlert, Sparkles } from "lucide-react";
-import type { ConditionPreset, PresetCondition } from "../../services/contracts";
-
-/** 프리셋 조건 하나를 화면 글로 (예: "10~500 Hz", "X·Y·Z 3축") */
-function presetValueText(c: PresetCondition) {
-  const unit = c.unit ? ` ${c.unit}` : "";
-  if (c.min != null && c.max != null) return `${c.min.toLocaleString("ko-KR")}~${c.max.toLocaleString("ko-KR")}${unit}`;
-  if (c.value != null) return `${c.value.toLocaleString("ko-KR")}${unit}`;
-  return c.valueText ?? "";
-}
+import type { ConditionPreset } from "../../services/contracts";
+import { formatConditionValue, isSizeKey } from "../../domain/conditionValue";
 
 /**
  * 시험 조건 프리셋 카드 (백엔드 V25)
@@ -41,8 +34,8 @@ export default function PresetPicker({
   appliedCode?: string | null;
   applying?: boolean;
   applyError?: string | null;
-  /** 적용 뒤 아직 비어 있는 필수 조건 이름 (예: 시료 질량) */
-  remaining?: string[];
+  /** 아직 비어 있는 필수 조건 (conditionRules 의 isRequired 기준, 예: 시료 질량) */
+  remaining?: { key: string; label: string }[];
   onApply: (preset: ConditionPreset) => void;
 }) {
   const fallback = presets[0]?.code ?? null;
@@ -52,6 +45,9 @@ export default function PresetPicker({
   if (!presets.length || !current) return null;
   const isRecommended = current.code === recommended;
   const applied = appliedCode === current.code;
+  // 적용해도 남는 필수 조건 = 비어 있는 필수 조건 중 이 프리셋에 없는 것
+  const leftAfter = remaining.filter((r) => !current.conditions.some((c) => c.key === r.key)).map((r) => r.label);
+  const hasSize = current.conditions.some((c) => isSizeKey(c.key));
   const badge = isRecommended ? (aiRecommended ? "AI 추천" : current.code === fallback ? "가장 일반적인 조건" : "추천") : null;
 
   return (
@@ -76,9 +72,10 @@ export default function PresetPicker({
         )}
         <ul className="preset-card__values" aria-label="적용하면 채워지는 조건">
           {current.conditions.map((c) => (
-            <li key={c.key}><span>{c.label}</span><b>{presetValueText(c)}</b></li>
+            <li key={c.key}><span>{c.label}</span><b>{formatConditionValue(c)}</b></li>
           ))}
         </ul>
+        {hasSize && <p className="preset-card__ref">크기는 대략적인 상한(크기 등급)이에요. 적용한 뒤 실제 시료 크기로 고쳐 주세요.</p>}
       </div>
 
       {presets.length > 1 && (
@@ -103,8 +100,9 @@ export default function PresetPicker({
       <div className="preset-card__foot">
         <span className={`preset-card__hint${applied && remaining.length ? " is-todo" : ""}`}>
           {applied
-            ? remaining.length ? <>이제 <b>{remaining.join(", ")}</b>만 넣으면 돼요.</> : "적용했어요. 아래 값은 그대로 고칠 수 있어요."
-            : "시료 질량·고정구 질량처럼 시료마다 다른 값은 적용 뒤 직접 넣어 주세요."}
+            ? remaining.length ? <>이제 <b>{remaining.map((r) => r.label).join(", ")}</b>만 넣으면 돼요.</> : "적용했어요. 아래 값은 그대로 고칠 수 있어요."
+            : leftAfter.length ? <>적용하면 <b>{leftAfter.join(", ")}</b>만 직접 넣으면 돼요.</>
+              : "적용하면 필수 조건이 모두 채워져요. 값은 아래에서 고칠 수 있어요."}
         </span>
         <button type="button" className="preset-card__apply" disabled={applying} onClick={() => onApply(current)}>
           {applying ? "적용 중…" : applied ? "다시 적용" : "이 조건 적용"}

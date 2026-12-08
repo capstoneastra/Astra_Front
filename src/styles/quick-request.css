@@ -153,6 +153,12 @@
 .qr-field__label small.qr-field__preset { color: var(--cyan); font-weight: 600; }
 .qr-field.is-todo .qr-field__control input { border-color: var(--cyan); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cyan) 22%, transparent); }
 .qr-field__label small.qr-field__todo { color: var(--cyan); font-weight: 700; }
+/* 칸 아래 줄: 큰 Hz 환산 표시, '모름' 체크 (예: 고정구 질량 — 모름 · 기관 고정구 사용) */
+.qr-field__extra { grid-column: 2; display: grid; gap: 2px; margin-top: -6px; }
+.qr-field__extra small { color: var(--text-muted); font-size: 11px; line-height: 1.45; }
+.qr-field__extra small.qr-field__scaled { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.qr-field__unknown { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--text-secondary); font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.qr-field__unknown input { width: 15px; height: 15px; margin: 0; padding: 0; accent-color: var(--cyan); }
 
 /* 추천 조건 카드 (workflow/PresetPicker — AI 간편 의뢰·시험조건 확인 화면 공용) */
 .preset-card { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--accent-border); background: color-mix(in srgb, var(--cyan) 5%, var(--surface)); animation: v6-rise .25s var(--ease-soft) both; }
@@ -285,3 +291,7 @@
 .qr-field.is-missing .qr-field__control input,
 .qr-field.is-missing .qr-field__control select { border-color: var(--amber); box-shadow: 0 0 0 2px color-mix(in srgb, var(--amber) 25%, transparent); }
 .qr-field.is-missing .qr-field__label b { color: var(--amber); }
+
+/* 조건 편집(ConditionEditor) '모름' 체크 — 시험조건 확인·보완, 의뢰서 수정 화면 */
+.condition-unknown { display: inline-flex; align-items: center; gap: 8px; width: fit-content; color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.condition-unknown input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--cyan); }
