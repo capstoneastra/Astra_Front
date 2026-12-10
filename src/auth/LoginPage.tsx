@@ -12,6 +12,15 @@ const accountStatus: Record<string, string> = {
   SUSPENDED: "이용이 정지된 계정입니다.",
 };
 
+// 시연용: 관계자가 바로 체험할 수 있도록 소속별 시연 계정으로 한 번에 로그인한다.
+// 계정은 백엔드 DB 시연 계정(V18__simple_demo_accounts.sql)과 같다. 시연이 끝나면 이 목록과 아래 버튼 묶음을 지우면 된다.
+const demoPassword = "1234";
+const demoAccounts = [
+  { label: "기관", email: "lab1@astra.kr" },
+  { label: "기업", email: "company@astra.kr" },
+  { label: "관리자", email: "admin@astra.kr" },
+] as const;
+
 function readRememberedEmail() {
   try {
     return window.localStorage.getItem(rememberedEmailKey) ?? "";
@@ -42,6 +51,20 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [validation, setValidation] = useState<{ field: "email" | "password"; message: string } | null>(null);
+
+  const demoLogin = async (address: string) => {
+    if (busy) return;
+    setValidation(null);
+    setEmail(address);
+    setBusy(true);
+    try {
+      await login(address, demoPassword);
+    } finally {
+      setBusy(false);
+      setPassword("");
+      setShowPassword(false);
+    }
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -164,6 +187,23 @@ export default function LoginPage() {
           </p>
         )}
       </form>
+      <div className="login-demo" role="group" aria-labelledby="login-demo-title">
+        <p id="login-demo-title" className="login-demo__title">체험 계정으로 바로 로그인</p>
+        <div className="login-demo__buttons">
+          {demoAccounts.map((account) => (
+            <button
+              key={account.email}
+              type="button"
+              className="login-demo__button"
+              disabled={busy}
+              title={account.email}
+              onClick={() => demoLogin(account.email)}
+            >
+              {account.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <p className="login-card__note">신규 계정은 관리자 승인 후 이용할 수 있습니다.</p>
     </div>
   );

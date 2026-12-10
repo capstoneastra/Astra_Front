@@ -353,6 +353,39 @@
   color: var(--green);
 }
 
+/* 시연용 소속별 바로 로그인 */
+.login-demo {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--login-line);
+}
+.login-demo__title {
+  margin: 0 0 10px;
+  color: var(--login-muted);
+  font-size: 12px;
+  text-align: center;
+}
+.login-demo__buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.login-demo__button {
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid var(--login-line);
+  border-radius: 8px;
+  background: var(--login-input-bg);
+  color: var(--login-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.login-demo__button:hover:not(:disabled) {
+  border-color: var(--login-accent);
+  color: var(--login-accent);
+}
+.login-demo__button:disabled { opacity: 0.6; }
+
 .login-card__note {
   margin: 24px calc(-1 * var(--login-card-padding)) 0;
   padding: 15px var(--login-card-padding);
