@@ -260,6 +260,19 @@
   }
 }
 
+/* ── 낮은 노트북 화면(가로 1024 이상 · 세로 720 미만)에서 아래 카드 줄이 끝없이 늘어나던 문제 ──
+ * 이때는 한 화면 배치(v6.css)가 꺼져 카드 높이 제한이 없어서, 의뢰·기관이 많은 카드가 내용만큼 길어지고
+ * 옆 카드(달력 등)도 같은 높이로 늘어나 달력 칸이 수백 px 씩 벌어졌음.
+ * → 아래 카드 줄을 화면 한 장 높이로 묶고, 넘치는 목록은 카드 안에서 스크롤 (한 화면 배치와 같은 방식) */
+@media (min-width: 1024px) and (max-height: 719.98px) {
+  .work-dashboard > .dash-fill {
+    align-items: stretch;
+    height: max(400px, calc(var(--vh-full) - var(--header-h) - var(--page-pad-top) - var(--page-pad-bottom)));
+  }
+  .dash-fill > .dash-section, .dash-fill > .panel { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
+  .work-dashboard .dash-fill .dash-section__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+}
+
 
 
 /* 그림이 화면 밖이거나 탭이 가려지면 애니메이션 정지 (Hero.tsx 의 HeroArt) */
