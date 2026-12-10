@@ -65,8 +65,14 @@ export default function AppHeader({ activeMenu, menuOpen, onMenu, onSearch, sear
         </div>
       </div>
 
-      <QuickSearch userId={user.id} sources={searchSources} recommendations={searchRecommendations} onSearch={onSearch}
-        placeholder={admin ? "회원 이름, 이메일, 기관명 검색" : "장비명, 시험 종류, 기관명 검색"} />
+      {/* 대시보드·시험장비 검색 화면은 본문에 큰 검색창이 있어 위쪽 검색창은 숨깁니다 (빈 칸은 헤더 3칸 배치 유지용).
+          관리자 대시보드는 본문 검색창이 없어 회원 검색을 그대로 둡니다. */}
+      {activeMenu === "search" || (activeMenu === "home" && !admin) ? (
+        <div aria-hidden="true" />
+      ) : (
+        <QuickSearch userId={user.id} sources={searchSources} recommendations={searchRecommendations} onSearch={onSearch}
+          placeholder={admin ? "회원 이름, 이메일, 기관명 검색" : "장비명, 시험 종류, 기관명 검색"} />
+      )}
 
       <div className="app-header__tools" ref={tools}>
         <NotificationMenu userId={user.id} role={user.role} open={panel === "notifications"}
